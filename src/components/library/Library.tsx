@@ -59,7 +59,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
   const cardProps = { onStep, onBegin, onFavorite, onOpen, selectable: selectMode, onToggle: toggle };
 
   return (
-    <div className="fade-in flex flex-col gap-4">
+    <div className="fade-in flex flex-col gap-4" data-no-comet>
       <div className="flex gap-2">
         <label className="flex h-10 min-w-0 flex-1 items-center gap-2 neon neon-sm rounded-lg border px-3 text-muted focus-within:border-accent">
           <Search size={16} />
@@ -79,7 +79,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
           aria-pressed={selectMode}
           aria-label="Выбрать несколько"
           title="Выбрать несколько"
-          className={`neon neon-sm press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-semibold ${selectMode ? 'neon-on' : 'neon-btn'}`}
+          className={`neon neon-sm press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-semibold ${selectMode ? 'neon-on' : 'btn-white'}`}
         >
           <CheckSquare size={16} />
           <span className="hidden sm:inline">Выбрать</span>
@@ -137,10 +137,10 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
       {selectMode && (
         <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-accent bg-surface p-2.5" role="region" aria-label="Выбор тайтлов">
           <span className="tnum mr-auto px-1 text-[14px] font-semibold">Выбрано: {picked.length}</span>
-          <button className="neon neon-sm neon-btn press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={() => setSelected(new Set(shown.map((i) => i.id)))}>
+          <button className="neon neon-sm btn-white press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={() => setSelected(new Set(shown.map((i) => i.id)))}>
             Выбрать все ({shown.length})
           </button>
-          <button className="neon neon-sm neon-btn press h-9 rounded-md border px-3 text-[13px] font-semibold disabled:opacity-40" onClick={() => setSelected(new Set())} disabled={!picked.length}>
+          <button className="neon neon-sm btn-white press h-9 rounded-md border px-3 text-[13px] font-semibold disabled:opacity-40" onClick={() => setSelected(new Set())} disabled={!picked.length}>
             Снять
           </button>
           <button
@@ -152,7 +152,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
             <Trash2 size={15} />
             {confirm ? `Точно удалить ${picked.length}?` : 'Удалить'}
           </button>
-          <button className="neon neon-sm neon-btn press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={exitSelect}>Готово</button>
+          <button className="neon neon-sm btn-white press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={exitSelect}>Готово</button>
         </div>
       )}
 

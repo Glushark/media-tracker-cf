@@ -152,7 +152,7 @@ export function Dashboard({ items, onStep, onBegin, onOpenLibrary }: Props) {
                 <div className="w-[112px] shrink-0"><Poster item={i} fill /></div>
                 <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
                   <div className="relative">
-                    <div className="line-clamp-2 pr-12 font-semibold leading-[1.3]">{i.title}</div>
+                    <div className="glow-text line-clamp-2 pr-12 font-semibold leading-[1.3]">{i.title}</div>
                     <div className="mt-1.5 truncate text-[12px] text-muted">{CATEGORIES[i.category].short} • {progressText(i)}</div>
                     <div className="absolute right-0 top-0"><Score value={i.score} size="sm" /></div>
                   </div>

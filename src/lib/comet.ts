@@ -37,7 +37,7 @@ export function initComets(): void {
   let running = false;
 
   const frame = (now: number) => {
-    const live = document.querySelectorAll<HTMLElement>('.neon:hover');
+    const live = Array.from(document.querySelectorAll<HTMLElement>('.neon:hover')).filter((el) => !el.closest('[data-no-comet]'));
     if (!live.length) { running = false; return; }
     for (const el of live) {
       const w = el.offsetWidth;

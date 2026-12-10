@@ -19,7 +19,7 @@ export function StepButtons({ item, onStep, labeled }: Props) {
   const unit = cat.stepLabel.replace('+', '').trim();
 
   if (labeled) {
-    const base = 'neon neon-sm press inline-flex h-[34px] min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-[13px] font-semibold btn-white disabled:opacity-40';
+    const base = 'neon neon-sm press inline-flex h-[34px] min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-[13px] font-semibold btn-white disabled:cursor-default';
     return (
       <div className="flex gap-2">
         <button
@@ -46,7 +46,7 @@ export function StepButtons({ item, onStep, labeled }: Props) {
   return (
     <div className="flex gap-1.5">
       <button
-        className="neon neon-sm press grid h-9 w-9 shrink-0 place-items-center rounded-md border text-muted disabled:opacity-40"
+        className="neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border disabled:cursor-default"
         onClick={(e) => { e.stopPropagation(); onStep(item.id, -1); }}
         aria-label="Уменьшить прогресс"
         disabled={current === 0}
@@ -54,7 +54,7 @@ export function StepButtons({ item, onStep, labeled }: Props) {
         <Minus size={16} />
       </button>
       <button
-        className="neon neon-sm neon-btn press inline-flex h-9 flex-1 whitespace-nowrap items-center justify-center gap-1.5 rounded-md border px-3 text-[13px] font-semibold disabled:opacity-40"
+        className="neon neon-sm btn-white press inline-flex h-9 flex-1 whitespace-nowrap items-center justify-center gap-1.5 rounded-md border px-3 text-[13px] font-semibold disabled:cursor-default"
         onClick={(e) => { e.stopPropagation(); onStep(item.id, 1); }}
         disabled={atEnd}
       >

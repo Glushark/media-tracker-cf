@@ -30,8 +30,8 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const Icon = finished ? ExternalLink : reading ? BookOpen : Play;
 
   const cls = compact
-    ? 'neon neon-sm neon-btn press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
-    : `neon neon-sm press inline-flex ${wide ? 'btn-white rounded-lg' : 'neon-btn rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-3 text-[13px] font-semibold`;
+    ? 'neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
+    : `neon neon-sm press inline-flex btn-white ${wide ? 'rounded-lg' : 'rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-3 text-[13px] font-semibold`;
   const content = (
     <>
       <Icon size={compact ? 16 : 15} />

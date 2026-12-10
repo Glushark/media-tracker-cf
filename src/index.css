@@ -191,6 +191,9 @@ h2.font-display {
         transparent calc(var(--ci, 20deg) + 1.2deg), transparent 360deg);
   }
 
+  /* В Библиотеке по контуру ничего не бегает */
+  [data-no-comet] .neon::before { display: none; }
+
   /* Кнопки и активные пилюли: чёткая неоновая рамка с белым ядром, без размытого ореола снаружи */
   .neon.neon:is(.neon-btn, .neon-on) {
     border-color: var(--n-core);
