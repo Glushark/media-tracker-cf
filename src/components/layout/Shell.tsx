@@ -38,9 +38,6 @@ export function Shell({ route, onNavigate, onAdd, onData, onTheme, children }: P
             </button>
           ))}
         </nav>
-        <p className="mt-auto text-[12px] leading-relaxed text-muted">
-          Данные хранятся в браузере. Резервную копию можно сделать через кнопку «Данные».
-        </p>
       </aside>
 
       <main className="min-w-0 pb-28 pt-4 lg:py-6">
