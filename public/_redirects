@@ -1,2 +1,0 @@
-# Netlify: проксируем Shikimori через собственный адрес сайта (запросы идут с сервера, а не из браузера)
-/shiki/*  https://shikimori.one/:splat  200
