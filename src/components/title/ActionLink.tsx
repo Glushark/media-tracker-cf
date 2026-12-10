@@ -8,6 +8,8 @@ interface Props {
   onBegin: (id: string) => void;
   /** Только иконка (для строки списка) */
   compact?: boolean;
+  /** Высота 36px и текст в одну строку для карточек «Продолжить» */
+  wide?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ interface Props {
  * завершено или брошено: «Открыть источник».
  * Если у тайтла есть ссылка, кнопка открывает её в новой вкладке. Без ссылки показывается только «Начать».
  */
-export function ActionLink({ item, onBegin, compact }: Props) {
+export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const reading = item.category === 'manga' || item.category === 'book';
   const finished = item.status === 'completed' || item.status === 'dropped';
   const started = item.progress.current > 0 || item.status === 'in_progress';
@@ -29,11 +31,11 @@ export function ActionLink({ item, onBegin, compact }: Props) {
 
   const cls = compact
     ? 'neon neon-sm neon-btn press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
-    : 'neon neon-sm neon-btn press inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border px-3 text-[13px] font-semibold';
+    : `neon neon-sm neon-btn press inline-flex ${wide ? 'rounded-lg' : 'rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-3 text-[13px] font-semibold`;
   const content = (
     <>
       <Icon size={compact ? 16 : 15} />
-      {!compact && label}
+      {!compact && (wide ? <span className="min-w-0 truncate">{label}</span> : label)}
     </>
   );
 

@@ -4,7 +4,7 @@ import { CATEGORIES } from '@/lib/constants';
 import { proxyPoster } from '@/lib/poster';
 
 /** Постер из posterUrl, а если его нет или он не загрузился, градиент с первой буквой названия. */
-export function Poster({ item, children }: { item: MediaItem; children?: ReactNode }) {
+export function Poster({ item, children, fill }: { item: MediaItem; children?: ReactNode; fill?: boolean }) {
   const [tries, setTries] = useState(0);
   const [prev, setPrev] = useState(item.posterUrl);
   if (prev !== item.posterUrl) { setPrev(item.posterUrl); setTries(0); }
@@ -16,7 +16,7 @@ export function Poster({ item, children }: { item: MediaItem; children?: ReactNo
 
   return (
     <div
-      className="relative aspect-[2/3] w-full overflow-hidden rounded-lg"
+      className={`relative w-full overflow-hidden ${fill ? 'h-full min-h-[168px] rounded-[10px]' : 'aspect-[2/3] rounded-lg'}`}
       style={{ background: `linear-gradient(155deg, hsl(${hue} 45% 34%), hsl(${(hue + 40) % 360} 50% 14%))` }}
     >
       {showImage ? (
@@ -36,7 +36,7 @@ export function Poster({ item, children }: { item: MediaItem; children?: ReactNo
           </div>
         </>
       )}
-      <span className="absolute left-2 top-2 rounded bg-black/45 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
+      <span className="absolute left-2 top-2 rounded bg-black/45 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-white">
         {CATEGORIES[item.category].short}
       </span>
       {children}
