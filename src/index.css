@@ -195,16 +195,11 @@ h2.font-display {
   .neon.neon:is(.neon-btn, .neon-on) {
     border-color: var(--n-core);
     color: var(--n-core);
-    text-shadow: 0 0 8px color-mix(in srgb, var(--neon-color) 70%, transparent);
     box-shadow:
       0 0 1px #fff,
-      0 0 6px var(--neon-color),
-      0 0 14px color-mix(in srgb, var(--neon-color) 55%, transparent),
-      0 0 28px color-mix(in srgb, var(--neon-color) 22%, transparent),
-      inset 0 0 10px color-mix(in srgb, var(--neon-color) 20%, transparent);
-  }
-  .neon:is(.neon-btn, .neon-on) svg {
-    filter: drop-shadow(0 0 3px var(--neon-color));
+      0 0 5px color-mix(in srgb, var(--neon-color) 75%, transparent),
+      0 0 12px color-mix(in srgb, var(--neon-color) 35%, transparent),
+      inset 0 0 8px color-mix(in srgb, var(--neon-color) 16%, transparent);
   }
   @media (hover: hover) {
     .neon.neon:hover {
@@ -213,17 +208,15 @@ h2.font-display {
       box-shadow:
         0 0 2px #fff,
         0 0 8px var(--neon-color),
-        0 0 22px color-mix(in srgb, var(--neon-color) 65%, transparent),
-        0 0 45px color-mix(in srgb, var(--neon-color) 30%, transparent),
-        inset 0 0 18px color-mix(in srgb, var(--neon-color) 20%, transparent);
+        0 0 16px color-mix(in srgb, var(--neon-color) 45%, transparent),
+        inset 0 0 14px color-mix(in srgb, var(--neon-color) 14%, transparent);
     }
     .neon.neon.neon-sm:hover {
       box-shadow:
         0 0 2px #fff,
-        0 0 8px var(--neon-color),
-        0 0 20px color-mix(in srgb, var(--neon-color) 60%, transparent),
-        0 0 34px color-mix(in srgb, var(--neon-color) 24%, transparent),
-        inset 0 0 12px color-mix(in srgb, var(--neon-color) 22%, transparent);
+        0 0 6px var(--neon-color),
+        0 0 14px color-mix(in srgb, var(--neon-color) 40%, transparent),
+        inset 0 0 10px color-mix(in srgb, var(--neon-color) 18%, transparent);
     }
     /* Мягкое свечение в центре кнопки под курсором */
     .neon.neon.neon-sm:hover {
@@ -265,11 +258,8 @@ h2.font-display {
   .glow-text,
   h1.font-display {
     color: var(--n-core-text);
-    text-shadow:
-      0 0 2px #fff,
-      0 0 8px var(--neon-color),
-      0 0 22px color-mix(in srgb, var(--neon-color) 65%, transparent),
-      0 0 45px color-mix(in srgb, var(--neon-color) 30%, transparent);
+    /* только тонкий ореол вплотную к буквам, без размытого облака */
+    text-shadow: 0 0 1px color-mix(in srgb, var(--neon-color) 70%, transparent), 0 0 5px color-mix(in srgb, var(--neon-color) 45%, transparent);
   }
 
   /* Строка списка: мягкая подсветка и неоновая полоска слева при наведении */
