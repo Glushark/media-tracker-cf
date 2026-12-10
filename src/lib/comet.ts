@@ -34,12 +34,12 @@ function paint(el: HTMLElement, head: number, len: number, w: number, h: number,
 export function initComets(): void {
   if (typeof window === 'undefined' || !window.matchMedia('(hover: hover)').matches) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let hovered: HTMLElement[] = [];
   let running = false;
 
   const frame = (now: number) => {
-    const live = Array.from(document.querySelectorAll<HTMLElement>('.neon:hover')).filter((el) => !el.closest('[data-no-comet]'));
-    if (!live.length) { running = false; return; }
-    for (const el of live) {
+    if (!hovered.length) { running = false; return; }
+    for (const el of hovered) {
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       if (w < 8 || h < 8) continue;
@@ -51,11 +51,21 @@ export function initComets(): void {
     }
     requestAnimationFrame(frame);
   };
-  const start = () => {
-    if (running) return;
-    running = true;
-    requestAnimationFrame(frame);
-  };
-  document.addEventListener('mouseover', start, { passive: true });
-  start();
+
+  // Наведение отслеживается событиями: цепочка .neon от элемента под курсором наружу
+  document.addEventListener(
+    'mouseover',
+    (e) => {
+      const chain: HTMLElement[] = [];
+      let el = (e.target as Element | null)?.closest<HTMLElement>('.neon') ?? null;
+      while (el) {
+        if (!el.closest('[data-no-comet]')) chain.push(el);
+        el = el.parentElement?.closest<HTMLElement>('.neon') ?? null;
+      }
+      hovered = chain;
+      if (chain.length && !running) { running = true; requestAnimationFrame(frame); }
+    },
+    { passive: true },
+  );
+  document.addEventListener('mouseleave', () => { hovered = []; });
 }

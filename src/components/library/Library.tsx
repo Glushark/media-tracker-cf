@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CheckSquare, LayoutGrid, List, Search, Trash2, X } from 'lucide-react';
 import type { Release, MediaItem, SortKey } from '@/types/media';
 import { useFilters } from '@/hooks/useFilters';
@@ -19,6 +19,9 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     </button>
   );
 }
+
+/** Сколько карточек рисуется сразу; остальные подгружаются при прокрутке (1000+ карточек разом тормозили страницу). */
+const PAGE = 60;
 
 const select = 'neon-field h-9 rounded-md border px-2 text-[13px] text-fg';
 
@@ -43,12 +46,29 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
 
   useEffect(() => setConfirm(false), [picked.length, selectMode]);
 
-  const toggle = (id: string) =>
-    setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id); else n.add(id);
-      return n;
-    });
+  const toggle = useCallback(
+    (id: string) =>
+      setSelected((s) => {
+        const n = new Set(s);
+        if (n.has(id)) n.delete(id); else n.add(id);
+        return n;
+      }),
+    [],
+  );
+
+  // Окно отрисовки: сбрасывается только при смене фильтров или вида, но не при +1 серия
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [filters, view]);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const visible = shown.length > limit ? shown.slice(0, limit) : shown;
+  const hasMore = shown.length > limit;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore) return;
+    const io = new IntersectionObserver((entries) => { if (entries[0].isIntersecting) setLimit((n) => n + PAGE); }, { rootMargin: '900px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, limit, view]);
   const exitSelect = () => { setSelectMode(false); setSelected(new Set()); };
   const doDelete = () => {
     onDeleteMany(picked.map((i) => i.id));
@@ -106,7 +126,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         </div>
         <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
           <Chip active={filters.favorite} onClick={() => set('favorite', !filters.favorite)}>♥ Избранное</Chip>
-          <Chip active={filters.status === 'all'} onClick={() => set('status', 'all')}>Любой статус</Chip>
+          <Chip active={filters.status === 'all'} onClick={() => set('status', 'all')}>Все</Chip>
           {STATUS_KEYS.map((k) => <Chip key={k} active={filters.status === k} onClick={() => set('status', k)}>{STATUSES[k].label}</Chip>)}
         </div>
       </div>
@@ -119,7 +139,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
           {[0, 6, 7, 8, 9].map((v) => <option key={v} value={v}>{v ? `Оценка ≥ ${v}` : 'Любая оценка'}</option>)}
         </select>
         <select id="release" className={select} value={filters.release} onChange={(e) => set('release', e.target.value as Release | 'all')} aria-label="Выход">
-          <option value="all">Любой выход</option>
+          <option value="all">Все статусы выхода</option>
           {RELEASE_KEYS.map((k) => <option key={k} value={k}>{RELEASES[k].label}</option>)}
         </select>
         <select id="genre" className={select} value={filters.genre} onChange={(e) => set('genre', e.target.value)} aria-label="Жанр">
@@ -162,16 +182,17 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         </div>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {shown.map((i) => <GridCard key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
+          {visible.map((i) => <GridCard key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
         </div>
       ) : (
         <div className="glass overflow-hidden rounded-xl border">
           <div className={`hidden gap-3 border-b border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid ${LIST_COLS}`}>
             <div>Название</div><div>Тип</div><div>Статус</div><div>Прогресс</div><div>Оценка</div><div />
           </div>
-          {shown.map((i) => <ListRow key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
+          {visible.map((i) => <ListRow key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
         </div>
       )}
+      {hasMore && <div ref={sentinel} className="h-10" aria-hidden="true" />}
     </div>
   );
 }

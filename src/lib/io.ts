@@ -179,6 +179,10 @@ function fromShikimori(r: Raw, idx: number): MediaItem | null {
   const rewatches = numOrNull(r.rewatches) ?? 0;
   const notes = [str(r.text).trim(), rewatches > 0 ? `Пересмотров: ${rewatches}` : ''].filter(Boolean).join('\n');
   const now = Date.now() - idx; // порядок из файла сохраняется
+  const created = Date.parse(str(r.created_at));
+  const updated = Date.parse(str(r.updated_at));
+  const createdAt = Number.isFinite(created) ? created : now;
+  const updatedAt = Number.isFinite(updated) ? updated : now; // настоящая дата изменения, а не момент импорта
   return {
     id: `shikimori-${type}-${tid}`,
     title,
@@ -195,8 +199,8 @@ function fromShikimori(r: Raw, idx: number): MediaItem | null {
     notes,
     startedAt: null,
     finishedAt: null,
-    createdAt: now,
-    updatedAt: now,
+    createdAt,
+    updatedAt,
     external: { source: 'shikimori', id: String(tid) },
   };
 }

@@ -1,5 +1,6 @@
+import { memo } from 'react';
 import { CATEGORIES } from '@/lib/constants';
-import { progressText, relDate } from '@/lib/progress';
+import { finishedWhen, progressText, relDate } from '@/lib/progress';
 import { seasonLabel } from '@/lib/seasons';
 import { RELEASES } from '@/lib/constants';
 import { ActionLink } from './ActionLink';
@@ -12,7 +13,7 @@ import { StepButtons } from './StepButtons';
 export const LIST_COLS =
   'grid-cols-[1fr_auto] md:grid-cols-[minmax(0,2.2fr)_110px_130px_minmax(130px,1.2fr)_60px_230px]';
 
-export function ListRow({ item, onStep, onBegin, onOpen, selectable, selected, onToggle }: TitleViewProps) {
+function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onToggle }: TitleViewProps) {
   const cat = CATEGORIES[item.category];
   const finished = item.status === 'completed' || item.status === 'dropped';
   const act = () => (selectable ? onToggle?.(item.id) : onOpen(item));
@@ -49,7 +50,7 @@ export function ListRow({ item, onStep, onBegin, onOpen, selectable, selected, o
         <div className="flex w-[180px] items-center justify-end gap-1.5 justify-self-end md:w-auto">
           <ActionLink item={item} onBegin={onBegin} compact />
           {finished ? (
-            <span className="text-right text-[12px] text-muted">{relDate(item.updatedAt)}</span>
+            <span className="text-right text-[12px] text-muted">{relDate(finishedWhen(item))}</span>
           ) : (
             <div className="w-[132px]"><StepButtons item={item} onStep={onStep} compact /></div>
           )}
@@ -58,3 +59,6 @@ export function ListRow({ item, onStep, onBegin, onOpen, selectable, selected, o
     </div>
   );
 }
+
+/** Карточка перерисовывается только когда меняются её собственные данные, а не при любом действии в списке. */
+export const ListRow = memo(ListRowImpl);

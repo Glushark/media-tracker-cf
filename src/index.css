@@ -18,7 +18,7 @@
   --glow: color-mix(in srgb, var(--accent) 55%, transparent);
   --glow2: color-mix(in srgb, var(--accent2) 55%, transparent);
   --fg: #e9f1ff;
-  --muted: #8f9bb8;
+  --muted: #ffffff;
   --s-progress: #2dffa0;
   --s-planned: #4da8ff;
   --s-completed: #b98cff;
@@ -31,6 +31,32 @@
   --n-glass: rgba(11, 13, 22, 0.88);
   --n-glass-sm: rgba(11, 13, 22, 0.72);
   color-scheme: dark;
+}
+
+/* Полосы прокрутки везде: тонкие, трек прозрачный, поэтому сливается с фоном страницы, окна или списка */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--neon-color) 45%, transparent) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--neon-color) 45%, transparent);
+  border-radius: 4px;
+}
+select {
+  color-scheme: dark;
+}
+select option {
+  background-color: #0b0d16;
+  color: #fff;
 }
 
 @layer base {
@@ -168,6 +194,7 @@ h2.font-display {
 
   /* Кометы: видны только при наведении (--ho = 1), цвет считается от --neon-color */
   .neon::before {
+    display: none;
     content: '';
     position: absolute;
     inset: 0;
@@ -192,7 +219,6 @@ h2.font-display {
   }
 
   /* В Библиотеке по контуру ничего не бегает */
-  [data-no-comet] .neon::before { display: none; }
 
   /* Кнопки и активные пилюли: чёткая неоновая рамка с белым ядром, без размытого ореола снаружи */
   .neon.neon:is(.neon-btn, .neon-on) {
@@ -204,6 +230,19 @@ h2.font-display {
       inset 0 0 8px color-mix(in srgb, var(--neon-color) 16%, transparent);
   }
   @media (hover: hover) {
+    .neon:hover::before { display: block; }
+    [data-no-comet] .neon:hover::before { display: none; }
+    /* при наведении текст переходит в светлый цвет заголовков разделов */
+    .neon.neon:hover,
+    .list-row:hover,
+    .neon-field.neon-field:hover {
+      color: var(--n-core-text);
+      text-shadow: 0 0 1px color-mix(in srgb, var(--neon-color) 70%, transparent), 0 0 5px color-mix(in srgb, var(--neon-color) 45%, transparent);
+    }
+    .neon:hover .text-muted,
+    .list-row:hover .text-muted {
+      color: var(--n-core-text);
+    }
     .neon.neon:hover {
       --ho: 1;
       border-color: var(--n-core);

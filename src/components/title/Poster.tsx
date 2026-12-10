@@ -24,6 +24,7 @@ export function Poster({ item, children, fill }: { item: MediaItem; children?: R
           src={src}
           alt=""
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover"
           onError={() => setTries((n) => n + 1)}

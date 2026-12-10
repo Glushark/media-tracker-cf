@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import type { Filters, MediaItem } from '@/types/media';
 import { GENRES } from '@/lib/taxonomy';
 
@@ -14,8 +14,11 @@ export function useFilters(items: MediaItem[]) {
   const genres = useMemo(() => GENRES.filter((g) => items.some((i) => i.genres.includes(g))), [items]);
   const tags = useMemo(() => [...new Set(items.flatMap((i) => i.tags))].sort((a, b) => a.localeCompare(b, 'ru')), [items]);
 
+  // Поле поиска остаётся отзывчивым: тяжёлая фильтрация идёт с низким приоритетом
+  const deferredQ = useDeferredValue(filters.q);
+
   const shown = useMemo(() => {
-    const q = filters.q.trim().toLowerCase();
+    const q = deferredQ.trim().toLowerCase();
     const list = items.filter(
       (i) =>
         (!q || i.title.toLowerCase().includes(q) || (i.originalTitle ?? '').toLowerCase().includes(q)) &&
@@ -32,7 +35,7 @@ export function useFilters(items: MediaItem[]) {
       if (filters.sort === 'title') return a.title.localeCompare(b.title, 'ru');
       return b.updatedAt - a.updatedAt;
     });
-  }, [items, filters]);
+  }, [items, filters, deferredQ]);
 
   const dirty =
     filters.q !== '' || filters.category !== 'all' || filters.status !== 'all' || filters.release !== 'all' || filters.favorite || filters.minScore !== 0 || filters.genre !== 'all' || filters.tag !== 'all';

@@ -37,6 +37,7 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
   const closeModal = useCallback(() => setModal(null), []);
+  const openTitle = useCallback((item: MediaItem) => setModal({ kind: 'title', item }), []);
 
   const startEnrich = (opts: { genres: boolean; seasons: boolean }) => {
     abortRef.current?.abort();
@@ -53,7 +54,7 @@ export default function App() {
       {route === 'dashboard' ? (
         <Dashboard items={items} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
       ) : (
-        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onOpen={(item) => setModal({ kind: 'title', item })} />
+        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onOpen={openTitle} />
       )}
 
       {modal?.kind === 'title' && (

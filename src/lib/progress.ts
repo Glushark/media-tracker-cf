@@ -2,7 +2,13 @@ import type { MediaItem, Progress, Status } from '@/types/media';
 import { CATEGORIES } from './constants';
 import { currentSeasonIndex, hasSeasons, recalc } from './seasons';
 
-export const today = () => new Date().toISOString().slice(0, 10);
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Сегодняшняя дата ГГГГ-ММ-ДД по местному времени (раньше бралась по UTC и отставала на сутки ночью). */
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 export function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -86,8 +92,24 @@ export function fmtHours(minutes: number): string {
   return minutes < 60 ? `${minutes} мин` : `${Math.round(minutes / 60)} ч`;
 }
 
+const dayStart = (t: number) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+/** Сколько календарных суток (по местному времени) прошло между датой и сейчас. */
+export function daysAgo(ts: number, now = Date.now()): number {
+  return Math.round((dayStart(now) - dayStart(ts)) / 864e5);
+}
+
+/** Момент завершения тайтла: дата «Завершено» из карточки, а если её нет, время последнего изменения. */
+export function finishedWhen(item: MediaItem): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(item.finishedAt ?? '');
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() : item.updatedAt;
+}
+
 export function relDate(ts: number): string {
-  const d = Math.floor((Date.now() - ts) / 864e5);
+  const d = daysAgo(ts);
   if (d <= 0) return 'сегодня';
   if (d === 1) return 'вчера';
   if (d < 30) return `${d} дн. назад`;

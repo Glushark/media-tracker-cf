@@ -1,7 +1,7 @@
-import type { KeyboardEvent } from 'react';
+import { memo, type KeyboardEvent } from 'react';
 import { Check, Heart } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
-import { percent, progressText, relDate } from '@/lib/progress';
+import { finishedWhen, percent, progressText, relDate } from '@/lib/progress';
 import { seasonLabel } from '@/lib/seasons';
 import { ReleaseTag } from './ReleaseTag';
 import { ActionLink } from './ActionLink';
@@ -41,7 +41,7 @@ export function Checkbox({ checked }: { checked: boolean }) {
   );
 }
 
-export function GridCard({ item, onStep, onBegin, onFavorite, onOpen, selectable, selected, onToggle }: TitleViewProps) {
+function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, selected, onToggle }: TitleViewProps) {
   const p = percent(item);
   const finished = item.status === 'completed' || item.status === 'dropped';
   const act = () => (selectable ? onToggle?.(item.id) : onOpen(item));
@@ -93,7 +93,7 @@ export function GridCard({ item, onStep, onBegin, onFavorite, onOpen, selectable
           <ActionLink item={item} onBegin={onBegin} />
           {finished ? (
             <div className="grid h-9 place-items-center text-[12px] text-muted">
-              {item.status === 'completed' ? 'Завершено' : 'Брошено'} · {relDate(item.updatedAt)}
+              {item.status === 'completed' ? 'Завершено' : 'Брошено'} · {relDate(finishedWhen(item))}
             </div>
           ) : (
             <StepButtons item={item} onStep={onStep} />
@@ -103,3 +103,6 @@ export function GridCard({ item, onStep, onBegin, onFavorite, onOpen, selectable
     </article>
   );
 }
+
+/** Карточка перерисовывается только когда меняются её собственные данные, а не при любом действии в списке. */
+export const GridCard = memo(GridCardImpl);

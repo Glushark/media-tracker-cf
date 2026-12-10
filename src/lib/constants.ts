@@ -19,7 +19,7 @@ export const CATEGORIES: Record<Category, CategoryConfig> = {
   series: { label: 'Сериалы', short: 'Сериалы', unit: 'сер.', step: 1, stepLabel: '+1 серия', minutesPerUnit: 50, hue: 20 },
   anime: { label: 'Аниме', short: 'Аниме', unit: 'сер.', step: 1, stepLabel: '+1 серия', minutesPerUnit: 24, hue: 330 },
   drama: { label: 'Дорамы', short: 'Дорамы', unit: 'сер.', step: 1, stepLabel: '+1 серия', minutesPerUnit: 65, hue: 170 },
-  manga: { label: 'Манга/Манхва', short: 'Манга', unit: 'гл.', step: 1, stepLabel: '+1 глава', minutesPerUnit: 6, hue: 270 },
+  manga: { label: 'Манга', short: 'Манга', unit: 'гл.', step: 1, stepLabel: '+1 глава', minutesPerUnit: 6, hue: 270 },
   book: { label: 'Книги', short: 'Книги', unit: 'стр.', step: 20, stepLabel: '+20 стр.', minutesPerUnit: 2, hue: 45 },
 };
 
