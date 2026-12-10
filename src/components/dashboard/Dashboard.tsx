@@ -146,22 +146,22 @@ export function Dashboard({ items, onStep, onBegin, onOpenLibrary }: Props) {
         {inProgress.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line p-8 text-center text-muted">Пока ничего не идёт. Добавьте тайтл или переведите его в «В процессе».</div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+          <div className="grid items-stretch gap-4 sm:grid-cols-2">
             {inProgress.slice(0, CONTINUE_LIMIT).map((i) => (
-              <div key={i.id} className="neon flex min-w-0 gap-3 rounded-xl border p-3">
-                <div className="w-[84px] shrink-0 self-start"><Poster item={i} /></div>
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex min-w-0 items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="line-clamp-2 font-semibold leading-snug">{i.title}</div>
-                      <div className="mt-0.5 text-[12px] text-muted">{CATEGORIES[i.category].short} · {progressText(i)}</div>
-                    </div>
-                    <Score value={i.score} size="sm" />
+              <div key={i.id} className="neon flex min-w-0 items-stretch gap-[14px] rounded-2xl border p-[14px]">
+                <div className="w-[112px] shrink-0"><Poster item={i} fill /></div>
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                  <div className="relative">
+                    <div className="line-clamp-2 pr-12 font-semibold leading-[1.3]">{i.title}</div>
+                    <div className="mt-1.5 truncate text-[12px] text-muted">{CATEGORIES[i.category].short} • {progressText(i)}</div>
+                    <div className="absolute right-0 top-0"><Score value={i.score} size="sm" /></div>
                   </div>
-                  <ProgressBar item={i} h={5} />
-                  <div className="mt-auto flex flex-col gap-1.5">
-                    <ActionLink item={i} onBegin={onBegin} />
-                    <StepButtons item={i} onStep={onStep} />
+                  <div className="flex flex-col">
+                    <ProgressBar item={i} h={4} />
+                    <div className="mt-[10px] flex flex-col gap-2">
+                      <ActionLink item={i} onBegin={onBegin} wide />
+                      <StepButtons item={i} onStep={onStep} labeled />
+                    </div>
                   </div>
                 </div>
               </div>
