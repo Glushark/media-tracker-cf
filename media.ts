@@ -1,0 +1,92 @@
+export type Category = 'movie' | 'series' | 'anime' | 'drama' | 'manga' | 'book';
+
+export type Status = 'in_progress' | 'planned' | 'completed' | 'on_hold' | 'dropped';
+
+/** Статус выхода самого тайтла (не путать с вашим статусом просмотра): вышло, онгоинг, анонс */
+export type Release = 'released' | 'ongoing' | 'announced';
+
+export type SortKey = 'updated' | 'score' | 'title';
+
+/**
+ * Единица прогресса зависит от категории:
+ * movie → минуты, series/anime/drama → серии, manga → главы, book → страницы.
+ */
+export interface Progress {
+  current: number;
+  /** null, если общее количество неизвестно (онгоинги) */
+  total: number | null;
+  season?: number;
+  volume?: number;
+}
+
+export type ExternalSource = 'tmdb' | 'shikimori' | 'jikan' | 'anilist' | 'googlebooks' | 'openlibrary' | 'manual';
+
+export interface ExternalRef {
+  source: ExternalSource;
+  id?: string;
+  /** Названия, постеры и количество подтянуты из источника */
+  /** Тип в Shikimori (tv, movie, ova…): по нему решается, можно ли считать тайтл сезоном */
+  kind?: string;
+  /** Связи с другими сезонами уже проверены */
+  franchised?: boolean;
+  briefed?: boolean;
+  /** Жанры и описание подтянуты из источника */
+  detailed?: boolean;
+}
+
+/** Сезон тайтла: у каждого свой прогресс и статус. Общие поля тайтла считаются по сезонам (lib/seasons.ts). */
+export interface Season {
+  id: string;
+  title: string;
+  status: Status;
+  progress: Progress;
+  score: number | null;
+  year: number | null;
+  release?: Release;
+  startedAt: string | null;
+  finishedAt: string | null;
+  url?: string;
+  external?: ExternalRef;
+}
+
+export interface MediaItem {
+  id: string;
+  title: string;
+  originalTitle?: string;
+  category: Category;
+  status: Status;
+  year: number | null;
+  release?: Release;
+  /** Избранное: отдельный список, а не тег */
+  favorite?: boolean;
+  posterUrl?: string;
+  description?: string;
+  genres: string[];
+  tags: string[];
+  /** Страница, где смотрят или читают: кнопка «Начать» и «Продолжить» ведёт сюда */
+  url?: string;
+  progress: Progress;
+  /** Сезоны по порядку. Если заданы, status, progress и даты тайтла вычисляются из них */
+  seasons?: Season[];
+  /** 0.5–10, шаг 0.5; null — без оценки */
+  score: number | null;
+  notes: string;
+  /** ISO-дата YYYY-MM-DD */
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: number;
+  updatedAt: number;
+  external?: ExternalRef;
+}
+
+export interface Filters {
+  q: string;
+  category: Category | 'all';
+  status: Status | 'all';
+  minScore: number;
+  release: Release | 'all';
+  favorite: boolean;
+  genre: string;
+  tag: string;
+  sort: SortKey;
+}

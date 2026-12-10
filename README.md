@@ -174,4 +174,3 @@ npm run build      # результат в папке dist
 3. Build command: `npm run build`, Build output directory: `dist`.
 4. Необязательно: в Environment variables добавь `VITE_TMDB_API_KEY` и `NODE_VERSION` = `20`.
 5. Save and Deploy. Сайт откроется по адресу `https://имя-проекта.pages.dev`.
-
