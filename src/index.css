@@ -191,14 +191,13 @@ h2.font-display {
         transparent calc(var(--ci, 20deg) + 1.2deg), transparent 360deg);
   }
 
-  /* Кнопки и активные пилюли: контурная неоновая рамка с белым ядром, светящийся текст и иконка */
+  /* Кнопки и активные пилюли: чёткая неоновая рамка с белым ядром, без размытого ореола снаружи */
   .neon.neon:is(.neon-btn, .neon-on) {
     border-color: var(--n-core);
     color: var(--n-core);
     box-shadow:
-      0 0 1px #fff,
-      0 0 5px color-mix(in srgb, var(--neon-color) 75%, transparent),
-      0 0 12px color-mix(in srgb, var(--neon-color) 35%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--neon-color) 40%, transparent),
+      0 0 3px color-mix(in srgb, var(--neon-color) 70%, transparent),
       inset 0 0 8px color-mix(in srgb, var(--neon-color) 16%, transparent);
   }
   @media (hover: hover) {
@@ -206,27 +205,24 @@ h2.font-display {
       --ho: 1;
       border-color: var(--n-core);
       box-shadow:
-        0 0 2px #fff,
-        0 0 8px var(--neon-color),
-        0 0 16px color-mix(in srgb, var(--neon-color) 45%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--neon-color) 45%, transparent),
+        0 0 6px color-mix(in srgb, var(--neon-color) 75%, transparent),
+        0 0 14px color-mix(in srgb, var(--neon-color) 22%, transparent),
         inset 0 0 14px color-mix(in srgb, var(--neon-color) 14%, transparent);
     }
     .neon.neon.neon-sm:hover {
       box-shadow:
-        0 0 2px #fff,
-        0 0 6px var(--neon-color),
-        0 0 14px color-mix(in srgb, var(--neon-color) 40%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--neon-color) 50%, transparent),
+        0 0 5px color-mix(in srgb, var(--neon-color) 80%, transparent),
         inset 0 0 10px color-mix(in srgb, var(--neon-color) 18%, transparent);
-    }
-    /* Мягкое свечение в центре кнопки под курсором */
-    .neon.neon.neon-sm:hover {
+      /* мягкое свечение в центре кнопки под курсором */
       background-image: radial-gradient(ellipse 75% 120% at 50% 50%,
         color-mix(in srgb, var(--neon-color) 24%, transparent), transparent 85%);
     }
   }
   .neon-on.neon-on { background-image: radial-gradient(ellipse 80% 140% at 50% 50%, color-mix(in srgb, var(--neon-color) 16%, transparent), transparent 90%); }
 
-  /* Поля ввода и выпадающие списки: стекло, неоновая рамка при наведении и фокусе */
+  /* Поля ввода и выпадающие списки: стекло, чёткая неоновая рамка при наведении и фокусе */
   .neon-field.neon-field {
     border-width: 1px;
     transition: box-shadow 0.2s ease, border-color 0.2s ease;
@@ -234,24 +230,22 @@ h2.font-display {
   .neon-field.neon-field:is(:hover, :focus, :focus-within) {
     border-color: var(--n-core);
     box-shadow:
-      0 0 2px #fff,
-      0 0 8px color-mix(in srgb, var(--neon-color) 80%, transparent),
-      0 0 22px color-mix(in srgb, var(--neon-color) 40%, transparent),
-      inset 0 0 12px color-mix(in srgb, var(--neon-color) 14%, transparent);
+      0 0 0 1px color-mix(in srgb, var(--neon-color) 40%, transparent),
+      0 0 4px color-mix(in srgb, var(--neon-color) 70%, transparent),
+      inset 0 0 10px color-mix(in srgb, var(--neon-color) 12%, transparent);
   }
 
-  /* Постоянная рамка для окон: стекло и неоновый контур без комет */
+  /* Постоянная рамка для окон: стекло и чёткий неоновый контур без комет */
   .glass-neon.glass-neon {
     background-color: var(--n-glass);
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
     border: 1px solid var(--n-core);
     box-shadow:
-      0 0 2px #fff,
-      0 0 8px var(--neon-color),
-      0 0 22px color-mix(in srgb, var(--neon-color) 55%, transparent),
-      0 0 45px color-mix(in srgb, var(--neon-color) 25%, transparent),
-      inset 0 0 18px color-mix(in srgb, var(--neon-color) 14%, transparent);
+      0 0 0 1px color-mix(in srgb, var(--neon-color) 40%, transparent),
+      0 0 6px color-mix(in srgb, var(--neon-color) 70%, transparent),
+      0 0 16px color-mix(in srgb, var(--neon-color) 22%, transparent),
+      inset 0 0 14px color-mix(in srgb, var(--neon-color) 12%, transparent);
   }
 
   /* Светящийся текст: светлое ядро и общий многослойный text-shadow */
