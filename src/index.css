@@ -250,6 +250,7 @@ h2.font-display {
 
   /* Светящийся текст: светлое ядро и общий многослойный text-shadow */
   .glow-text,
+  .btn-white.btn-white,
   h1.font-display {
     color: var(--n-core-text);
     /* только тонкий ореол вплотную к буквам, без размытого облака */

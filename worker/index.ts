@@ -1,3 +1,7 @@
+/**
+ * Cloudflare Worker: отдаёт собранный сайт из ./dist, а запросы /shiki/* проксирует на shikimori.one
+ * (то же, что строка `/shiki/*` в public/_redirects на Netlify). Запрос идёт с сервера, поэтому нет проблем с CORS.
+ */
 interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
 }
