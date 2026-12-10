@@ -1,0 +1,177 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { CheckSquare, LayoutGrid, List, Search, Trash2, X } from 'lucide-react';
+import type { Release, MediaItem, SortKey } from '@/types/media';
+import { useFilters } from '@/hooks/useFilters';
+import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, SORTS, STATUSES, STATUS_KEYS } from '@/lib/constants';
+import { GridCard } from '../title/GridCard';
+import { LIST_COLS, ListRow } from '../title/ListRow';
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={`neon neon-sm press h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium ${
+        active ? 'neon-on' : 'text-muted'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+const select = 'neon-field h-9 rounded-md border px-2 text-[13px] text-fg';
+
+interface Props {
+  items: MediaItem[];
+  onStep: (id: string, dir: 1 | -1) => void;
+  onBegin: (id: string) => void;
+  onFavorite: (id: string) => void;
+  onOpen: (item: MediaItem) => void;
+  onDeleteMany: (ids: string[]) => void;
+}
+
+export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany }: Props) {
+  const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items);
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+
+  // Удаляются только те отмеченные тайтлы, которые видны сейчас: скрытые фильтром не пострадают.
+  const picked = useMemo(() => shown.filter((i) => selected.has(i.id)), [shown, selected]);
+
+  useEffect(() => setConfirm(false), [picked.length, selectMode]);
+
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  const exitSelect = () => { setSelectMode(false); setSelected(new Set()); };
+  const doDelete = () => {
+    onDeleteMany(picked.map((i) => i.id));
+    setSelected(new Set());
+    setConfirm(false);
+  };
+
+  const cardProps = { onStep, onBegin, onFavorite, onOpen, selectable: selectMode, onToggle: toggle };
+
+  return (
+    <div className="fade-in flex flex-col gap-4">
+      <div className="flex gap-2">
+        <label className="flex h-10 min-w-0 flex-1 items-center gap-2 neon neon-sm rounded-lg border px-3 text-muted focus-within:border-accent">
+          <Search size={16} />
+          <input
+            id="search"
+            value={filters.q}
+            onChange={(e) => set('q', e.target.value)}
+            placeholder="Поиск по названию"
+            className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-muted"
+          />
+          {filters.q && (
+            <button onClick={() => set('q', '')} aria-label="Очистить поиск" className="text-muted"><X size={14} /></button>
+          )}
+        </label>
+        <button
+          onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
+          aria-pressed={selectMode}
+          aria-label="Выбрать несколько"
+          title="Выбрать несколько"
+          className={`neon neon-sm press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-semibold ${selectMode ? 'neon-on' : 'neon-btn'}`}
+        >
+          <CheckSquare size={16} />
+          <span className="hidden sm:inline">Выбрать</span>
+        </button>
+        <div className="glass-sm flex shrink-0 gap-1 rounded-lg border p-1" role="group" aria-label="Вид">
+          {([['grid', LayoutGrid, 'Сетка'], ['list', List, 'Список']] as const).map(([k, Icon, label]) => (
+            <button
+              key={k}
+              onClick={() => setView(k)}
+              aria-label={label}
+              aria-pressed={view === k}
+              className={`neon neon-sm press grid h-8 w-9 place-items-center rounded-md ${view === k ? 'neon-on border' : 'border text-muted'}`}
+            >
+              <Icon size={17} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
+          <Chip active={filters.category === 'all'} onClick={() => set('category', 'all')}>Все</Chip>
+          {CATEGORY_KEYS.map((k) => <Chip key={k} active={filters.category === k} onClick={() => set('category', k)}>{CATEGORIES[k].label}</Chip>)}
+        </div>
+        <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
+          <Chip active={filters.favorite} onClick={() => set('favorite', !filters.favorite)}>♥ Избранное</Chip>
+          <Chip active={filters.status === 'all'} onClick={() => set('status', 'all')}>Любой статус</Chip>
+          {STATUS_KEYS.map((k) => <Chip key={k} active={filters.status === k} onClick={() => set('status', k)}>{STATUSES[k].label}</Chip>)}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <select id="sort" className={select} value={filters.sort} onChange={(e) => set('sort', e.target.value as SortKey)} aria-label="Сортировка">
+          {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
+        </select>
+        <select id="min-score" className={select} value={filters.minScore} onChange={(e) => set('minScore', Number(e.target.value))} aria-label="Минимальная оценка">
+          {[0, 6, 7, 8, 9].map((v) => <option key={v} value={v}>{v ? `Оценка ≥ ${v}` : 'Любая оценка'}</option>)}
+        </select>
+        <select id="release" className={select} value={filters.release} onChange={(e) => set('release', e.target.value as Release | 'all')} aria-label="Выход">
+          <option value="all">Любой выход</option>
+          {RELEASE_KEYS.map((k) => <option key={k} value={k}>{RELEASES[k].label}</option>)}
+        </select>
+        <select id="genre" className={select} value={filters.genre} onChange={(e) => set('genre', e.target.value)} aria-label="Жанр">
+          <option value="all">Все жанры</option>
+          {genres.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <select id="tag" className={select} value={filters.tag} onChange={(e) => set('tag', e.target.value)} aria-label="Тег">
+          <option value="all">Все теги</option>
+          {tags.map((t) => <option key={t} value={t}>#{t}</option>)}
+        </select>
+        {dirty && <button onClick={reset} className="px-1 text-[13px] text-accent">Сбросить</button>}
+        <span className="tnum ml-auto text-[12px] text-muted">{shown.length} из {items.length}</span>
+      </div>
+
+      {selectMode && (
+        <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-accent bg-surface p-2.5" role="region" aria-label="Выбор тайтлов">
+          <span className="tnum mr-auto px-1 text-[14px] font-semibold">Выбрано: {picked.length}</span>
+          <button className="neon neon-sm neon-btn press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={() => setSelected(new Set(shown.map((i) => i.id)))}>
+            Выбрать все ({shown.length})
+          </button>
+          <button className="neon neon-sm neon-btn press h-9 rounded-md border px-3 text-[13px] font-semibold disabled:opacity-40" onClick={() => setSelected(new Set())} disabled={!picked.length}>
+            Снять
+          </button>
+          <button
+            className="press inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[13px] font-semibold text-white disabled:opacity-40"
+            style={{ background: 'var(--s-dropped)' }}
+            onClick={() => (confirm ? doDelete() : setConfirm(true))}
+            disabled={!picked.length}
+          >
+            <Trash2 size={15} />
+            {confirm ? `Точно удалить ${picked.length}?` : 'Удалить'}
+          </button>
+          <button className="neon neon-sm neon-btn press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={exitSelect}>Готово</button>
+        </div>
+      )}
+
+      {shown.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line p-10 text-center text-muted">
+          {items.length === 0 ? 'Библиотека пуста. Нажмите «Добавить» или импортируйте данные.' : 'Ничего не найдено. Измените запрос или сбросьте фильтры.'}
+        </div>
+      ) : view === 'grid' ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+          {shown.map((i) => <GridCard key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
+        </div>
+      ) : (
+        <div className="glass overflow-hidden rounded-xl border">
+          <div className={`hidden gap-3 border-b border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid ${LIST_COLS}`}>
+            <div>Название</div><div>Тип</div><div>Статус</div><div>Прогресс</div><div>Оценка</div><div />
+          </div>
+          {shown.map((i) => <ListRow key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
+        </div>
+      )}
+    </div>
+  );
+}

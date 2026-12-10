@@ -1,0 +1,95 @@
+import type { ReactNode } from 'react';
+import { ArrowUpDown, LayoutDashboard, Library, Palette, Plus, type LucideIcon } from 'lucide-react';
+
+export type Route = 'dashboard' | 'library';
+
+const NAV: { key: Route; label: string; Icon: LucideIcon }[] = [
+  { key: 'dashboard', label: 'Дашборд', Icon: LayoutDashboard },
+  { key: 'library', label: 'Библиотека', Icon: Library },
+];
+
+interface Props {
+  route: Route;
+  onNavigate: (r: Route) => void;
+  onAdd: () => void;
+  onData: () => void;
+  onTheme: () => void;
+  children: ReactNode;
+}
+
+/** Сайдбар на десктопе, нижняя навигация на телефоне. */
+export function Shell({ route, onNavigate, onAdd, onData, onTheme, children }: Props) {
+  return (
+    <div className="mx-auto min-h-screen max-w-[1500px] px-4 lg:grid lg:grid-cols-[220px_1fr] lg:gap-8">
+      <aside className="sticky top-0 hidden h-screen flex-col gap-6 py-6 lg:flex">
+        <div className="glow-text flex items-center gap-2 font-display text-[17px]">
+          <span className="neon neon-sm neon-btn grid h-7 w-7 place-items-center rounded-md border text-sm">М</span>
+          Медиатрекер
+        </div>
+        <nav className="flex flex-col gap-1">
+          {NAV.map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              onClick={() => onNavigate(key)}
+              className={`neon neon-sm press flex h-10 items-center gap-3 rounded-lg px-3 text-left font-medium ${route === key ? 'neon-on border' : 'border text-muted'}`}
+            >
+              <Icon size={18} />
+              {label}
+            </button>
+          ))}
+        </nav>
+        <p className="mt-auto text-[12px] leading-relaxed text-muted">
+          Данные хранятся в браузере. Резервную копию можно сделать через кнопку «Данные».
+        </p>
+      </aside>
+
+      <main className="min-w-0 pb-28 pt-4 lg:py-6">
+        <header className="mb-5 flex items-end justify-between gap-3">
+          <div>
+            <div className="glow-text mb-1 font-display text-[13px] lg:hidden">Медиатрекер</div>
+            <h1 className="font-display text-[22px] leading-tight sm:text-[26px]">{route === 'dashboard' ? 'Дашборд' : 'Библиотека'}</h1>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              className="neon neon-sm neon-btn press grid h-10 w-10 place-items-center rounded-lg border"
+              onClick={onTheme}
+              aria-label="Оформление"
+              title="Оформление"
+            >
+              <Palette size={16} />
+            </button>
+            <button
+              className="neon neon-sm neon-btn press inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-semibold sm:px-4"
+              onClick={onData}
+              aria-label="Экспорт и импорт"
+            >
+              <ArrowUpDown size={16} />
+              <span className="hidden sm:inline">Данные</span>
+            </button>
+            <button className="neon neon-sm neon-btn press inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-[14px] font-semibold" onClick={onAdd}>
+              <Plus size={16} strokeWidth={2.6} />
+              Добавить
+            </button>
+          </div>
+        </header>
+        {children}
+      </main>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 border-t bg-panel/90 backdrop-blur-md lg:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)', borderColor: 'var(--accent)', boxShadow: '0 -1px 3px var(--accent), 0 -4px 16px -2px var(--glow), 0 -10px 30px -8px var(--glow2)' }}
+      >
+        {NAV.map(({ key, label, Icon }) => (
+          <button
+            key={key}
+            onClick={() => onNavigate(key)}
+            className={`neon neon-sm press m-1.5 flex flex-col items-center gap-1 rounded-lg border py-2 text-[11px] font-semibold ${route === key ? 'neon-on' : 'text-muted'}`}
+          >
+            <Icon size={20} />
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
