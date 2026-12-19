@@ -174,3 +174,13 @@ npm run build      # результат в папке dist
 3. Build command: `npm run build`, Build output directory: `dist`.
 4. Необязательно: в Environment variables добавь `VITE_TMDB_API_KEY` и `NODE_VERSION` = `20`.
 5. Save and Deploy. Сайт откроется по адресу `https://имя-проекта.pages.dev`.
+
+## Синхронизация между устройствами (Cloudflare D1)
+
+Список хранится в localStorage на каждом устройстве **и** в общей базе D1 у Worker. Изменения уходят на сервер через пару секунд,
+устройства сверяются при открытии, при появлении сети и раз в минуту. При конфликте побеждает более свежий `updatedAt`.
+
+- Код: `worker/index.ts` (API `/api/items`, `/api/stats`), `src/data/sync.ts` (синхронизация), `src/components/forms/SyncPanel.tsx` (ключ в окне «Экспорт и импорт»).
+- Настройка один раз: база D1 `media-tracker` (её `database_id` — в `wrangler.jsonc`) и секрет Worker `SYNC_KEY`.
+- Первое устройство с пустой базой загружает туда свой список; остальные при подключении забирают список из базы.
+- Мия читает и правит список тем же ключом (переменная `MIA_TRACKER_KEY` на её сервере).

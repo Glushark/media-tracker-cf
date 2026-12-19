@@ -30,7 +30,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/\/shiki\//],
+        navigateFallbackDenylist: [/\/shiki\//, /\/api\//],
         globPatterns: ['**/*.{js,css,html,png,svg,jpg}'],
         runtimeCaching: [
           {

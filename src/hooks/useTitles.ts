@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MediaItem } from '@/types/media';
 import type { TitleRepository } from '@/data/repository';
-import { localRepository } from '@/data/local.repository';
+import { syncRepository } from '@/data/sync';
 import { applyDelta, beginItem } from '@/lib/progress';
 
-/** Состояние библиотеки. Репозиторий подменяется одним аргументом (Supabase, Firebase). */
-export function useTitles(repo: TitleRepository = localRepository) {
+/** Состояние библиотеки. По умолчанию — localStorage с синхронизацией через Cloudflare (data/sync.ts). */
+export function useTitles(repo: TitleRepository & { subscribe?: (fn: (items: MediaItem[]) => void) => () => void } = syncRepository) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [ready, setReady] = useState(false);
   const ref = useRef(items);
@@ -18,8 +18,15 @@ export function useTitles(repo: TitleRepository = localRepository) {
       setItems(list);
       setReady(true);
     });
+    // Изменения, пришедшие с других устройств или от Мии, сразу показываем на экране.
+    const unsubscribe = repo.subscribe?.((list) => {
+      if (!alive) return;
+      ref.current = list;
+      setItems(list);
+    });
     return () => {
       alive = false;
+      unsubscribe?.();
     };
   }, [repo]);
 

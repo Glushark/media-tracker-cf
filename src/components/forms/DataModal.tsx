@@ -5,6 +5,7 @@ import { CATEGORIES, CATEGORY_KEYS } from '@/lib/constants';
 import { buildExport, downloadText, mergeImport, parseImport, type ImportMode } from '@/lib/io';
 import { pendingBrief, pendingDetail, pendingSeasons } from '@/lib/enrich';
 import { btnMain, Field, inputCls, Modal } from './Modal';
+import { SyncPanel } from './SyncPanel';
 
 interface Props {
   items: MediaItem[];
@@ -137,6 +138,8 @@ export function DataModal({ items, onApply, onEnrich, onClose }: Props) {
 
   return (
     <Modal title="Экспорт и импорт данных" onClose={onClose} footer={footer}>
+      <SyncPanel localCount={items.length} />
+
       <div className="glass-sm flex gap-1 rounded-lg border p-1" role="tablist">
         {tabBtn('export', 'Экспорт')}
         {tabBtn('import', 'Импорт')}
