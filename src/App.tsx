@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types/media';
 import { useTitles } from '@/hooks/useTitles';
 import { enrichShikimori, type EnrichState } from '@/lib/enrich';
+import { enrichTmdb } from '@/lib/tmdbEnrich';
 import { Shell, type Route } from '@/components/layout/Shell';
 import { EnrichBanner } from '@/components/layout/EnrichBanner';
 import { Dashboard } from '@/components/dashboard/Dashboard';
@@ -21,6 +22,7 @@ export default function App() {
   const [modal, setModal] = useState<ModalState>(null);
   const [theme, setTheme] = useState(loadTheme);
   const [job, setJob] = useState<EnrichState | null>(null);
+  const [jobSource, setJobSource] = useState<'Shikimori' | 'TMDB'>('Shikimori');
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -30,6 +32,8 @@ export default function App() {
   }, []);
 
   const knownTags = useMemo(() => [...new Set(items.flatMap((i) => i.tags))], [items]);
+
+  const knownUniverses = useMemo(() => [...new Set(items.map((i) => i.universe).filter((u): u is string => !!u))].sort((a, b) => a.localeCompare(b, 'ru')), [items]);
 
   const navigate = (r: Route) => {
     window.location.hash = r === 'library' ? 'library' : '';
@@ -43,9 +47,28 @@ export default function App() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    setJobSource('Shikimori');
     setJob({ state: 'running', phase: 'brief', done: 0, total: 0 });
     void enrichShikimori({ getItems, transform, onProgress: setJob, signal: ctrl.signal, withGenres: opts.genres, withSeasons: opts.seasons }).then(setJob);
   };
+
+  const startTmdb = () => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setJobSource('TMDB');
+    setJob({ state: 'running', phase: 'tmdb', done: 0, total: 0 });
+    void enrichTmdb({ getItems, transform, onProgress: setJob, signal: ctrl.signal }).then(setJob);
+  };
+
+  /** Собрать отмеченные тайтлы во вселенную; пустое название убирает их из неё. */
+  const setUniverse = useCallback(
+    (ids: string[], name: string) => {
+      const set = new Set(ids);
+      transform((all) => all.map((i) => (set.has(i.id) ? { ...i, universe: name.trim() || undefined, updatedAt: i.updatedAt + 1 } : i)));
+    },
+    [transform],
+  );
 
   if (!ready) return null;
 
@@ -54,7 +77,7 @@ export default function App() {
       {route === 'dashboard' ? (
         <Dashboard items={items} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
       ) : (
-        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onOpen={openTitle} />
+        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} onOpen={openTitle} />
       )}
 
       {modal?.kind === 'title' && (
@@ -62,18 +85,19 @@ export default function App() {
           key={modal.item?.id ?? 'new'}
           item={modal.item}
           knownTags={knownTags}
+          knownUniverses={knownUniverses}
           onSave={(i) => { save(i); closeModal(); }}
           onDelete={(id) => { remove(id); closeModal(); }}
           onClose={closeModal}
         />
       )}
       {modal?.kind === 'data' && (
-        <DataModal items={items} onApply={replaceAll} onEnrich={(opts) => { startEnrich(opts); closeModal(); }} onClose={closeModal} />
+        <DataModal items={items} onApply={replaceAll} onEnrich={(opts) => { startEnrich(opts); closeModal(); }} onTmdb={() => { startTmdb(); closeModal(); }} onClose={closeModal} />
       )}
 
       {modal?.kind === 'theme' && <ThemeModal theme={theme} onChange={setTheme} onClose={closeModal} />}
 
-      <EnrichBanner job={job} onStop={() => abortRef.current?.abort()} onClose={() => setJob(null)} />
+      <EnrichBanner job={job} source={jobSource} onStop={() => abortRef.current?.abort()} onClose={() => setJob(null)} />
     </Shell>
   );
 }

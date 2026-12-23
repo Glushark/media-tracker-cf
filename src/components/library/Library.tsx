@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CheckSquare, LayoutGrid, List, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckSquare, LayoutGrid, List, Orbit, Search, Trash2, X } from 'lucide-react';
 import type { Release, MediaItem, SortKey } from '@/types/media';
 import { useFilters } from '@/hooks/useFilters';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, SORTS, STATUSES, STATUS_KEYS } from '@/lib/constants';
+import { listUniverses } from '@/lib/universe';
+import { Universes } from './Universes';
 import { GridCard } from '../title/GridCard';
 import { LIST_COLS, ListRow } from '../title/ListRow';
 
@@ -32,11 +34,14 @@ interface Props {
   onFavorite: (id: string) => void;
   onOpen: (item: MediaItem) => void;
   onDeleteMany: (ids: string[]) => void;
+  onUniverse: (ids: string[], name: string) => void;
 }
 
-export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany }: Props) {
+export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany, onUniverse }: Props) {
   const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items);
   const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [byUniverse, setByUniverse] = useState(false);
+  const [universeName, setUniverseName] = useState('');
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
@@ -69,6 +74,20 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
     io.observe(el);
     return () => io.disconnect();
   }, [hasMore, limit, view]);
+  const universes = useMemo(() => listUniverses(items), [items]);
+  // Плитки вселенных показываем, пока не выбрана одна из них и не идёт отбор тайтлов
+  const tiles = byUniverse && filters.universe === 'all' && !selectMode;
+  const tileList = useMemo(() => {
+    const q = filters.q.trim().toLowerCase();
+    return q ? universes.filter((u) => u.name.toLowerCase().includes(q) || u.items.some((i) => i.title.toLowerCase().includes(q))) : universes;
+  }, [universes, filters.q]);
+  // Фильтр из чипов относится к тайтлам, поэтому с плиток вселенных он возвращает к списку
+  const pick: typeof set = (key, value) => { if (tiles) setByUniverse(false); set(key, value); };
+  const applyUniverse = (name: string) => {
+    onUniverse(picked.map((i) => i.id), name);
+    setSelected(new Set());
+    setUniverseName('');
+  };
   const exitSelect = () => { setSelectMode(false); setSelected(new Set()); };
   const doDelete = () => {
     onDeleteMany(picked.map((i) => i.id));
@@ -121,17 +140,25 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
 
       <div className="flex flex-col gap-2">
         <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
-          <Chip active={filters.category === 'all'} onClick={() => set('category', 'all')}>Все</Chip>
-          {CATEGORY_KEYS.map((k) => <Chip key={k} active={filters.category === k} onClick={() => set('category', k)}>{CATEGORIES[k].label}</Chip>)}
+          <Chip active={filters.category === 'all'} onClick={() => pick('category', 'all')}>Все</Chip>
+          {CATEGORY_KEYS.map((k) => <Chip key={k} active={filters.category === k} onClick={() => pick('category', k)}>{CATEGORIES[k].label}</Chip>)}
         </div>
         <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
-          <Chip active={filters.favorite} onClick={() => set('favorite', !filters.favorite)}>♥ Избранное</Chip>
-          <Chip active={filters.status === 'all'} onClick={() => set('status', 'all')}>Все</Chip>
-          {STATUS_KEYS.map((k) => <Chip key={k} active={filters.status === k} onClick={() => set('status', k)}>{STATUSES[k].label}</Chip>)}
+          <Chip active={byUniverse} onClick={() => { setByUniverse((v) => !v); set('universe', 'all'); }}><span className="inline-flex items-center gap-1.5"><Orbit size={14} />Вселенные</span></Chip>
+          <Chip active={filters.favorite} onClick={() => pick('favorite', !filters.favorite)}>♥ Избранное</Chip>
+          <Chip active={filters.status === 'all'} onClick={() => pick('status', 'all')}>Все</Chip>
+          {STATUS_KEYS.map((k) => <Chip key={k} active={filters.status === k} onClick={() => pick('status', k)}>{STATUSES[k].label}</Chip>)}
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {filters.universe !== 'all' && (
+        <div className="flex items-center gap-3">
+          <button onClick={() => set('universe', 'all')} className="neon neon-sm btn-white press inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"><ArrowLeft size={15} />Назад</button>
+          <h2 className="min-w-0 truncate font-display text-[18px]">{filters.universe}</h2>
+        </div>
+      )}
+
+      <div className={tiles ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
         <select id="sort" className={select} value={filters.sort} onChange={(e) => set('sort', e.target.value as SortKey)} aria-label="Сортировка">
           {(Object.keys(SORTS) as SortKey[]).map((k) => <option key={k} value={k}>{SORTS[k]}</option>)}
         </select>
@@ -163,6 +190,14 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
           <button className="neon neon-sm btn-white press h-9 rounded-md border px-3 text-[13px] font-semibold disabled:opacity-40" onClick={() => setSelected(new Set())} disabled={!picked.length}>
             Снять
           </button>
+          <form className="flex min-w-0 gap-2" onSubmit={(e) => { e.preventDefault(); if (universeName.trim() && picked.length) applyUniverse(universeName); }}>
+            <input id="to-universe" list="universe-names" value={universeName} onChange={(e) => setUniverseName(e.target.value)} placeholder="Название вселенной" aria-label="Название вселенной" className="neon-field h-9 w-44 min-w-0 rounded-md border px-2 text-[13px] text-fg" />
+            <datalist id="universe-names">{universes.map((u) => <option key={u.name} value={u.name} />)}</datalist>
+            <button type="submit" disabled={!picked.length || !universeName.trim()} className="neon neon-sm neon-btn press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-[13px] font-semibold disabled:opacity-40"><Orbit size={15} />Во вселенную</button>
+          </form>
+          {picked.some((i) => i.universe) && (
+            <button className="neon neon-sm btn-white press h-9 rounded-md border px-3 text-[13px] font-semibold" onClick={() => applyUniverse('')}>Убрать из вселенной</button>
+          )}
           <button
             className="press inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[13px] font-semibold text-white disabled:opacity-40"
             style={{ background: 'var(--s-dropped)' }}
@@ -176,7 +211,9 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         </div>
       )}
 
-      {shown.length === 0 ? (
+      {tiles ? (
+        <Universes list={tileList} onOpen={(name) => { set('q', ''); set('universe', name); }} />
+      ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line p-10 text-center text-muted">
           {items.length === 0 ? 'Библиотека пуста. Нажмите «Добавить» или импортируйте данные.' : 'Ничего не найдено. Измените запрос или сбросьте фильтры.'}
         </div>
@@ -192,7 +229,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
           {visible.map((i) => <ListRow key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
         </div>
       )}
-      {hasMore && <div ref={sentinel} className="h-10" aria-hidden="true" />}
+      {hasMore && !tiles && <div ref={sentinel} className="h-10" aria-hidden="true" />}
     </div>
   );
 }

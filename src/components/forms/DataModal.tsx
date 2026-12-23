@@ -4,6 +4,7 @@ import type { Category, MediaItem } from '@/types/media';
 import { CATEGORIES, CATEGORY_KEYS } from '@/lib/constants';
 import { buildExport, downloadText, mergeImport, parseImport, type ImportMode } from '@/lib/io';
 import { pendingBrief, pendingDetail, pendingSeasons } from '@/lib/enrich';
+import { pendingTmdb } from '@/lib/tmdbEnrich';
 import { btnMain, Field, inputCls, Modal } from './Modal';
 import { SyncPanel } from './SyncPanel';
 
@@ -12,6 +13,8 @@ interface Props {
   onApply: (items: MediaItem[]) => void;
   /** Запустить фоновое дозаполнение данных из Shikimori */
   onEnrich: (opts: { genres: boolean; seasons: boolean }) => void;
+  /** Разбить сериалы на сезоны и собрать серии фильмов во вселенные по данным TMDB */
+  onTmdb: () => void;
   onClose: () => void;
 }
 
@@ -27,13 +30,14 @@ function CategoryRow({ cat, count, checked, onChange }: { cat: Category; count: 
 
 const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export function DataModal({ items, onApply, onEnrich, onClose }: Props) {
+export function DataModal({ items, onApply, onEnrich, onTmdb, onClose }: Props) {
   const [tab, setTab] = useState<'export' | 'import'>('export');
 
   /* ---------- дозаполнение из Shikimori ---------- */
   const needBrief = useMemo(() => pendingBrief(items), [items]);
   const needDetail = useMemo(() => pendingDetail(items), [items]);
   const needSeasons = useMemo(() => pendingSeasons(items), [items]);
+  const needTmdb = useMemo(() => pendingTmdb(items), [items]);
   const [withGenres, setWithGenres] = useState(true);
   const [withSeasons, setWithSeasons] = useState(true);
   const detailMinutes = Math.max(1, Math.ceil((needDetail * 0.75) / 60));
@@ -168,6 +172,16 @@ export function DataModal({ items, onApply, onEnrich, onClose }: Props) {
             </label>
           )}
           <button className={`${btnMain} self-start`} onClick={() => onEnrich({ genres: needDetail > 0 && withGenres, seasons: (needSeasons > 0 || needBrief > 0) && withSeasons })}>Дополнить данные</button>
+        </div>
+      )}
+
+      {needTmdb > 0 && (
+        <div className="flex flex-col gap-2.5 rounded-lg border border-accent bg-surface2 p-3">
+          <div className="flex items-start gap-2 text-[13px]">
+            <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
+            <span>Сериалы можно разбить на сезоны, а серии фильмов собрать во вселенные по данным TMDB. Проверить нужно тайтлов: {needTmdb}. Просмотренные серии разложатся по сезонам по порядку.</span>
+          </div>
+          <button className={`${btnMain} self-start`} onClick={onTmdb}>Разобрать сериалы и фильмы</button>
         </div>
       )}
 

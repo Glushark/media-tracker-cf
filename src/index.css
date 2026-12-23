@@ -390,3 +390,10 @@ h2.font-display {
     transition: none !important;
   }
 }
+
+/* Сезоны на карточке */
+.season-dot { padding: 0 4px; color: var(--muted); border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); }
+.season-dot.is-now { color: var(--led); border-color: var(--led); }
+.season-dot.is-done { color: #0b0d11; background: var(--led); border-color: var(--led); }
+/* Метка выхода лежит поверх постера: нужен тёмный фон, чтобы читалась на светлой картинке */
+.on-poster .led-pill { background: rgb(0 0 0 / .68); }

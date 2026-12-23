@@ -1,12 +1,12 @@
 import { memo, type KeyboardEvent } from 'react';
 import { Check, Heart } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
-import { finishedWhen, percent, progressText, relDate } from '@/lib/progress';
-import { seasonLabel } from '@/lib/seasons';
+import { finishedLabel, percent, progressText } from '@/lib/progress';
 import { ReleaseTag } from './ReleaseTag';
 import { ActionLink } from './ActionLink';
 import { Poster } from './Poster';
 import { ProgressBar } from './ProgressBar';
+import { SeasonDots } from './SeasonDots';
 import { Score } from './Score';
 import { StatusBadge } from './StatusBadge';
 import { StepButtons } from './StepButtons';
@@ -57,8 +57,9 @@ function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, s
     >
       <Poster item={item}>
         <div className="absolute inset-x-0 bottom-0"><ProgressBar item={item} h={4} /></div>
-        {item.score != null && (
-          <div className="absolute right-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-white"><Score value={item.score} size="sm" /></div>
+        <div className="on-poster absolute right-2 top-2"><ReleaseTag release={item.release} /></div>
+        {item.score != null && !selectable && (
+          <div className="absolute bottom-3 right-2 rounded bg-black/55 px-1.5 py-0.5 text-white"><Score value={item.score} size="sm" /></div>
         )}
         {!selectable && onFavorite && (
           <button
@@ -76,30 +77,28 @@ function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, s
       </Poster>
       <div className="flex flex-col gap-1.5 px-1">
         <h3 className="line-clamp-2 text-[14px] font-semibold leading-snug">{item.title}</h3>
-        <div className="flex items-center justify-between gap-2">
-          <StatusBadge status={item.status} />
-          <span className="tnum text-[12px] text-muted">{p != null ? `${p}%` : ''}</span>
+        <SeasonDots item={item} />
+      </div>
+      {/* Прижато к низу и всегда одной высоты: серии, статус и кнопки соседних карточек стоят вровень */}
+      <div className="mt-auto flex flex-col gap-1.5 px-1 pb-1">
+        <div className="tnum flex items-center justify-between gap-2 text-[12px] text-muted">
+          <span className="truncate">{progressText(item)}{item.year ? ` · ${item.year}` : ''}</span>
+          <span>{p != null ? `${p}%` : ''}</span>
         </div>
-        <div className="tnum text-[12px] text-muted">{progressText(item)}{item.year ? ` · ${item.year}` : ''}</div>
-        {(seasonLabel(item) || (item.release && item.release !== 'released')) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <ReleaseTag release={item.release} />
-            {seasonLabel(item) && <span className="truncate text-[12px] font-medium text-accent">{seasonLabel(item)}</span>}
-          </div>
+        <StatusBadge status={item.status} full />
+        {!selectable && (
+          <>
+            <div className="h-9"><ActionLink item={item} onBegin={onBegin} /></div>
+            <div className="h-9">
+              {finished ? (
+                <div className="grid h-full place-items-center text-[12px] text-muted">{finishedLabel(item)}</div>
+              ) : (
+                <StepButtons item={item} onStep={onStep} />
+              )}
+            </div>
+          </>
         )}
       </div>
-      {!selectable && (
-        <div className="mt-auto flex flex-col gap-1.5 px-1 pb-1">
-          <ActionLink item={item} onBegin={onBegin} />
-          {finished ? (
-            <div className="grid h-9 place-items-center text-[12px] text-muted">
-              {item.status === 'completed' ? 'Завершено' : 'Брошено'} · {relDate(finishedWhen(item))}
-            </div>
-          ) : (
-            <StepButtons item={item} onStep={onStep} />
-          )}
-        </div>
-      )}
     </article>
   );
 }

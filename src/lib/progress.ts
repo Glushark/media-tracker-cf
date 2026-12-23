@@ -102,10 +102,17 @@ export function daysAgo(ts: number, now = Date.now()): number {
   return Math.round((dayStart(now) - dayStart(ts)) / 864e5);
 }
 
-/** Момент завершения тайтла: дата «Завершено» из карточки, а если её нет, время последнего изменения. */
-export function finishedWhen(item: MediaItem): number {
+/** Момент завершения: дата «Завершено» из карточки. Если её нет, не гадаем. */
+export function finishedWhen(item: MediaItem): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(item.finishedAt ?? '');
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() : item.updatedAt;
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() : null;
+}
+
+/** «Завершено · 3 дн. назад», а без даты просто «Завершено». */
+export function finishedLabel(item: MediaItem): string {
+  const when = finishedWhen(item);
+  const label = item.status === 'completed' ? 'Завершено' : 'Брошено';
+  return when == null ? label : `${label} · ${relDate(when)}`;
 }
 
 export function relDate(ts: number): string {

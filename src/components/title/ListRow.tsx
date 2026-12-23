@@ -6,6 +6,7 @@ import { RELEASES } from '@/lib/constants';
 import { ActionLink } from './ActionLink';
 import { Checkbox, openOnKey, type TitleViewProps } from './GridCard';
 import { ProgressBar } from './ProgressBar';
+import { SeasonDots } from './SeasonDots';
 import { Score } from './Score';
 import { StatusBadge } from './StatusBadge';
 import { StepButtons } from './StepButtons';
@@ -16,8 +17,9 @@ export const LIST_COLS =
 function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onToggle }: TitleViewProps) {
   const cat = CATEGORIES[item.category];
   const finished = item.status === 'completed' || item.status === 'dropped';
+  const when = finished ? finishedWhen(item) : null;
   const act = () => (selectable ? onToggle?.(item.id) : onOpen(item));
-  const meta = [cat.label, item.year, item.release && item.release !== 'released' ? RELEASES[item.release].label : null, seasonLabel(item), item.genres.join(', ')].filter(Boolean).join(' · ');
+  const meta = [cat.label, item.year, item.universe, item.release && item.release !== 'released' ? RELEASES[item.release].label : null, seasonLabel(item), item.genres.join(', ')].filter(Boolean).join(' · ');
   return (
     <div
       role="button"
@@ -32,6 +34,7 @@ function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onTo
         <div className="min-w-0">
           <div className="truncate font-semibold">{item.favorite && <span aria-label="Избранное" className="mr-1" style={{ color: 'var(--s-dropped)' }}>♥</span>}{item.title}</div>
           <div className="truncate text-[12px] text-muted">{meta}</div>
+          {item.seasons?.length ? <div className="mt-1.5"><SeasonDots item={item} /></div> : null}
           <div className="mt-1.5 flex items-center gap-2 md:hidden">
             <StatusBadge status={item.status} />
             <span className="tnum text-[12px] text-muted">{progressText(item)}</span>
@@ -50,7 +53,7 @@ function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onTo
         <div className="flex w-[180px] items-center justify-end gap-1.5 justify-self-end md:w-auto">
           <ActionLink item={item} onBegin={onBegin} compact />
           {finished ? (
-            <span className="text-right text-[12px] text-muted">{relDate(finishedWhen(item))}</span>
+            <span className="text-right text-[12px] text-muted">{when != null ? relDate(when) : ''}</span>
           ) : (
             <div className="w-[132px]"><StepButtons item={item} onStep={onStep} compact /></div>
           )}

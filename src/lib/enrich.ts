@@ -6,7 +6,7 @@ import { hasSeasons } from './seasons';
 import { mergeTags, normalizeTaxonomy } from './taxonomy';
 
 export type EnrichState =
-  | { state: 'running'; phase: 'brief' | 'seasons' | 'detail'; done: number; total: number }
+  | { state: 'running'; phase: 'brief' | 'seasons' | 'detail' | 'tmdb'; done: number; total: number }
   | { state: 'done'; updated: number; missing: number; grouped: number; stopped: boolean }
   | { state: 'error'; message: string };
 

@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react';
 import type { Season, Status } from '@/types/media';
 import { STATUSES, STATUS_KEYS } from '@/lib/constants';
-import { newId, today } from '@/lib/progress';
+import { newId } from '@/lib/progress';
 import { inputCls } from './Modal';
 
 interface Props {
@@ -23,16 +23,15 @@ export function SeasonsEditor({ seasons, onChange, unit }: Props) {
     onChange(next);
   };
 
-  /** Смена статуса сезона тянет за собой серии и даты так же, как кнопки на карточке. */
+  /** Смена статуса сезона тянет за собой серии. Даты не ставятся: в форме чаще отмечают давно просмотренное. */
   const setStatus = (i: number, status: Status) => {
     const s = seasons[i];
     const patch: Partial<Season> = { status };
-    if (status === 'in_progress' && !s.startedAt) patch.startedAt = today();
     if (status === 'completed') {
       if (s.progress.total != null) patch.progress = { ...s.progress, current: s.progress.total };
-      if (!s.finishedAt) patch.finishedAt = today();
     } else {
       patch.finishedAt = null;
+      if (status === 'planned') patch.progress = { ...s.progress, current: 0 };
     }
     update(i, patch);
   };
@@ -52,6 +51,14 @@ export function SeasonsEditor({ seasons, onChange, unit }: Props) {
           <div className="flex items-center gap-2">
             <span className="shrink-0 text-[12px] font-semibold uppercase tracking-wider text-muted">Сезон {i + 1}</span>
             <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => setStatus(i, s.status === 'completed' ? 'planned' : 'completed')}
+              aria-pressed={s.status === 'completed'}
+              className={`press inline-flex h-8 items-center gap-1 rounded-md border px-2 text-[12px] font-semibold ${s.status === 'completed' ? 'border-accent text-accent' : 'border-line text-muted'}`}
+            >
+              <Check size={14} />{s.status === 'completed' ? 'Завершён' : 'Завершить'}
+            </button>
             <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Поднять сезон" className="press grid h-8 w-8 place-items-center rounded-md text-muted disabled:opacity-30"><ArrowUp size={15} /></button>
             <button type="button" onClick={() => move(i, 1)} disabled={i === seasons.length - 1} aria-label="Опустить сезон" className="press grid h-8 w-8 place-items-center rounded-md text-muted disabled:opacity-30"><ArrowDown size={15} /></button>
             <button type="button" onClick={() => onChange(seasons.filter((_, k) => k !== i))} aria-label="Удалить сезон" className="press grid h-8 w-8 place-items-center rounded-md text-muted"><Trash2 size={15} /></button>

@@ -3,20 +3,24 @@ import type { EnrichState } from '@/lib/enrich';
 
 interface Props {
   job: EnrichState | null;
+  /** Откуда берутся данные: от этого зависят подписи */
+  source: 'Shikimori' | 'TMDB';
   onStop: () => void;
   onClose: () => void;
 }
 
-/** Плашка внизу экрана: ход фонового дозаполнения данных из Shikimori. */
-export function EnrichBanner({ job, onStop, onClose }: Props) {
+/** Плашка внизу экрана: ход фонового дозаполнения данных из Shikimori или TMDB. */
+export function EnrichBanner({ job, source, onStop, onClose }: Props) {
   if (!job) return null;
   const running = job.state === 'running';
   const pct = job.state === 'running' && job.total ? Math.round((job.done / job.total) * 100) : 0;
 
   let text = '';
   if (job.state === 'running') {
-    const what = job.phase === 'brief' ? 'русские названия и постеры' : job.phase === 'seasons' ? 'объединение сезонов' : 'жанры и описания';
-    text = job.total ? `Shikimori: ${what}, ${job.done} из ${job.total}` : 'Shikimori: подготовка…';
+    const what = job.phase === 'tmdb' ? 'сезоны и вселенные' : job.phase === 'brief' ? 'русские названия и постеры' : job.phase === 'seasons' ? 'объединение сезонов' : 'жанры и описания';
+    text = job.total ? `${source}: ${what}, ${job.done} из ${job.total}` : `${source}: подготовка…`;
+  } else if (job.state === 'done' && source === 'TMDB') {
+    text = `${job.stopped ? 'Остановлено' : 'Готово'}. Сериалов разбито на сезоны: ${job.grouped}, фильмов собрано во вселенные: ${job.updated}${job.missing ? `, не найдено: ${job.missing}` : ''}.`;
   } else if (job.state === 'done') {
     text = job.stopped
       ? `Остановлено. Обновлено: ${job.updated}. Можно продолжить позже через «Данные».`

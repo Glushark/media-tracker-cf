@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Minus, Plus, Search, Trash2 } from 'lucide-react';
 import type { Category, MediaItem, Release, Season, Status } from '@/types/media';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, STATUSES, STATUS_KEYS } from '@/lib/constants';
-import { newId, today } from '@/lib/progress';
+import { newId } from '@/lib/progress';
 import { aggregate, recalc } from '@/lib/seasons';
 import { mergeTags, normalizeTaxonomy } from '@/lib/taxonomy';
+import { plannedSeasons, splitBySeasons, tmdbId } from '@/lib/tmdbEnrich';
+import { tmdbDetail } from '@/providers/tmdb';
 import { ProviderError, resolveResult, searchCatalog, type MetadataResult } from '@/providers';
 import { btnGhost, btnMain, Field, inputCls, Modal } from './Modal';
 import { GenrePicker } from './GenrePicker';
@@ -25,6 +27,7 @@ interface Form {
   genres: string[];
   tags: string[];
   seasons: Season[];
+  universe: string;
   url: string;
   notes: string;
   description: string;
@@ -36,7 +39,7 @@ interface Form {
 
 const EMPTY: Form = {
   title: '', originalTitle: '', category: 'anime', status: 'planned', release: '', favorite: false, year: '', current: '0', total: '', score: null,
-  genres: [], tags: [], seasons: [], url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
+  genres: [], tags: [], seasons: [], universe: '', url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
 };
 
 const fromItem = (i: MediaItem): Form => ({
@@ -53,6 +56,7 @@ const fromItem = (i: MediaItem): Form => ({
   genres: i.genres,
   tags: i.tags,
   seasons: i.seasons ?? [],
+  universe: i.universe ?? '',
   url: i.url ?? '',
   notes: i.notes,
   description: i.description ?? '',
@@ -83,12 +87,14 @@ interface Props {
   item?: MediaItem;
   /** Теги, которые уже есть в библиотеке (для подсказок) */
   knownTags: string[];
+  /** Уже заведённые вселенные (для подсказок) */
+  knownUniverses: string[];
   onSave: (item: MediaItem) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }
 
-export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props) {
+export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, onClose }: Props) {
   const editing = !!item;
   const [f, setF] = useState<Form>(() => (item ? fromItem(item) : EMPTY));
   const [err, setErr] = useState('');
@@ -147,8 +153,12 @@ export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props
       url: p.url || full.url || '',
       description: full.description ?? '',
       posterUrl: full.posterUrl ?? '',
+      universe: p.universe || full.universe || '',
       external: { source: full.source, id: full.externalId },
     }));
+    // Новый сериал сразу делится на сезоны; у существующей карточки для этого есть отдельная кнопка
+    if (!editing && full.seasons && full.seasons.length > 1) onSeasons(plannedSeasons(full.externalId, full.seasons));
+    else if (!editing) onSeasons([]);
   }
 
   /** При изменении сезонов общие поля (статус, серии, даты) пересчитываются и блокируются для ручного ввода. */
@@ -163,10 +173,30 @@ export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props
         current: String(a.progress.current),
         total: a.progress.total == null ? '' : String(a.progress.total),
         release: a.release ?? p.release,
-        startedAt: a.startedAt ?? '',
-        finishedAt: a.finishedAt ?? '',
+        startedAt: a.startedAt ?? p.startedAt,
+        finishedAt: a.status === 'completed' ? a.finishedAt ?? p.finishedAt : '',
       };
     });
+
+  const [splitting, setSplitting] = useState(false);
+  const showId = item && !hasSeasons && (item.category === 'series' || item.category === 'drama') ? tmdbId(item) : null;
+
+  /** Делит уже заведённый сериал на сезоны и раскладывает по ним просмотренные серии. */
+  async function split() {
+    if (!item || !showId) return;
+    setSplitting(true);
+    setErr('');
+    try {
+      const d = await tmdbDetail(showId, item.category);
+      const next = splitBySeasons({ ...item, status: f.status, progress: { ...item.progress, current: Number(f.current) || 0 } }, d.seasons);
+      if (next.seasons) onSeasons(next.seasons);
+      else setErr('У этого сериала один сезон, делить нечего.');
+    } catch (e) {
+      setErr(e instanceof ProviderError ? e.message : 'Не удалось получить сезоны из TMDB.');
+    } finally {
+      setSplitting(false);
+    }
+  }
 
   const stepScore = (d: number) => set('score', f.score == null ? 7 : Math.min(10, Math.max(0.5, f.score + d)));
 
@@ -185,10 +215,9 @@ export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props
       if (s.progress.total != null && s.progress.current > s.progress.total) return setErr(`В сезоне ${i + 1} прогресс больше общего количества.`);
     }
 
-    let startedAt = f.startedAt || null;
-    let finishedAt = f.finishedAt || null;
-    if (f.status === 'in_progress' && !startedAt) startedAt = today();
-    if (f.status === 'completed' && !finishedAt) finishedAt = today();
+    // Даты в форме только ручные. Сами они ставятся кнопками «Начать» и «+1 серия», когда это правда происходит сейчас.
+    const startedAt = f.startedAt || null;
+    const finishedAt = f.status === 'completed' ? f.finishedAt || null : null;
     if (startedAt && finishedAt && finishedAt < startedAt) return setErr('Дата завершения раньше даты начала.');
 
     const now = Date.now();
@@ -206,6 +235,7 @@ export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props
       description: f.description || undefined,
       genres: f.genres,
       tags: f.tags,
+      universe: f.universe.trim() || undefined,
       url: url || undefined,
       progress: { ...(item?.progress ?? {}), current, total },
       score: f.score,
@@ -216,7 +246,7 @@ export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props
       updatedAt: now,
       external: f.external,
     };
-    onSave(f.seasons.length ? recalc(built) : built);
+    onSave(f.seasons.length ? { ...recalc(built), startedAt, finishedAt } : built);
   }
 
   const openUrl = cleanUrl(f.url);
@@ -334,6 +364,28 @@ export function TitleModal({ item, knownTags, onSave, onDelete, onClose }: Props
           <SeasonsEditor seasons={f.seasons} onChange={onSeasons} unit={cat.unit} />
         </Field>
       )}
+
+      {!hasSeasons && f.category !== 'movie' && f.category !== 'book' && (
+        <div className="flex flex-wrap gap-2">
+          {showId && (
+            <button type="button" disabled={splitting} onClick={() => void split()} className="press h-9 rounded-lg border border-accent bg-surface2 px-3 text-[13px] font-semibold disabled:opacity-40">
+              {splitting ? 'Загружаю…' : 'Разбить на сезоны из TMDB'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onSeasons([{ id: newId(), title: 'Сезон 1', status: f.status, progress: { current: Number(f.current) || 0, total: f.total === '' ? null : Number(f.total) || 0 }, score: null, year: Number(f.year) || null, startedAt: f.startedAt || null, finishedAt: f.finishedAt || null }])}
+            className="press h-9 rounded-lg border border-line bg-surface2 px-3 text-[13px] font-semibold"
+          >
+            Добавить сезоны вручную
+          </button>
+        </div>
+      )}
+
+      <Field label="Вселенная" htmlFor="f-universe" hint="Общее название для связанных фильмов и сериалов, например «Звёздные войны».">
+        <input id="f-universe" list="known-universes" className={inputCls} value={f.universe} onChange={(e) => set('universe', e.target.value)} />
+        <datalist id="known-universes">{knownUniverses.map((u) => <option key={u} value={u} />)}</datalist>
+      </Field>
 
       <Field label="Жанры" htmlFor="f-genres" hint="Только из списка. Темы и пометки добавляйте тегами.">
         <GenrePicker value={f.genres} onChange={(v) => set('genres', v)} />

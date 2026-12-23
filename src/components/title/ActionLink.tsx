@@ -31,10 +31,10 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
 
   const cls = compact
     ? 'neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
-    : `neon neon-sm press inline-flex btn-white ${wide ? 'rounded-lg' : 'rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-3 text-[13px] font-semibold`;
+    : `neon neon-sm press inline-flex btn-white ${wide ? 'rounded-lg' : 'rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-1.5 text-[13px] font-semibold`;
   const content = (
     <>
-      <Icon size={compact ? 16 : 15} />
+      <Icon size={compact ? 16 : 15} className="shrink-0" />
       {!compact && (wide ? <span className="min-w-0 truncate">{label}</span> : label)}
     </>
   );

@@ -130,6 +130,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
       url: /^https?:\/\//i.test(url) ? url : undefined,
       seasons,
+      universe: str(r.universe).trim() || undefined,
       progress: {
         current: Math.max(0, numOrNull(p.current) ?? 0),
         total: numOrNull(p.total) == null ? null : Math.max(0, numOrNull(p.total) as number),

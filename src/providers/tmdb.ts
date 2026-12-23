@@ -1,4 +1,4 @@
-import type { Category } from '@/types/media';
+import type { Category, Release } from '@/types/media';
 import { ProviderError, type MetadataProvider, type MetadataResult } from './types';
 
 const BASE = 'https://api.themoviedb.org/3';
@@ -16,7 +16,7 @@ async function get<T>(path: string, params: Record<string, string>, signal?: Abo
   url.searchParams.set('language', 'ru-RU');
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   const res = await fetch(url, { signal });
-  if (!res.ok) throw new ProviderError(`TMDB ответил ошибкой ${res.status}.`);
+  if (!res.ok) throw new ProviderError(`TMDB ответил ошибкой ${res.status}.`, res.status);
   return (await res.json()) as T;
 }
 
@@ -45,6 +45,46 @@ interface SearchHit {
   poster_path?: string | null;
   genre_ids?: number[];
   origin_country?: string[];
+}
+
+export interface TmdbSeason { number: number; title: string; episodes: number; year: number | null }
+export interface TmdbDetail { total: number | null; release?: Release; seasons: TmdbSeason[]; universe?: string }
+
+interface RawDetail {
+  runtime?: number | null;
+  status?: string;
+  number_of_episodes?: number | null;
+  belongs_to_collection?: { name?: string } | null;
+  seasons?: { season_number: number; name?: string; episode_count?: number; air_date?: string | null }[];
+}
+
+/** «Гарри Поттер (Коллекция)» → «Гарри Поттер» */
+const collectionName = (s?: string) =>
+  s?.replace(/[\s,–—-]*[([]?\s*(коллекция|collection|антология|anthology)\s*[)\]]?\s*$/i, '').replace(/^коллекция\s+/i, '').trim() || undefined;
+
+/** Длительность или число серий, статус выхода, сезоны сериала и серия фильмов. */
+export async function tmdbDetail(id: string, category: Category, signal?: AbortSignal): Promise<TmdbDetail> {
+  const d = await get<RawDetail>(`/${kindOf(category)}/${id}`, {}, signal);
+  if (category === 'movie') {
+    return {
+      total: d.runtime || null,
+      release: d.status === 'Released' ? 'released' : d.status ? 'announced' : undefined,
+      seasons: [],
+      universe: collectionName(d.belongs_to_collection?.name),
+    };
+  }
+  const release = d.status === 'Ended' || d.status === 'Canceled' ? 'released' : d.status === 'Returning Series' ? 'ongoing' : d.status ? 'announced' : undefined;
+  // Нулевой сезон — это спецвыпуски; у ещё не снятых сезонов серий ноль.
+  const seasons = (d.seasons ?? [])
+    .filter((s) => s.season_number > 0 && (s.episode_count ?? 0) > 0)
+    .sort((a, b) => a.season_number - b.season_number)
+    .map((s) => ({
+      number: s.season_number,
+      title: s.name || `Сезон ${s.season_number}`,
+      episodes: s.episode_count as number,
+      year: s.air_date ? Number(s.air_date.slice(0, 4)) || null : null,
+    }));
+  return { total: d.number_of_episodes || null, release, seasons };
 }
 
 export const tmdbProvider: MetadataProvider = {
@@ -81,15 +121,7 @@ export const tmdbProvider: MetadataProvider = {
   },
 
   async resolve(result, category, opts) {
-    const signal = opts?.signal;
-    const kind = kindOf(category);
-    if (kind === 'movie') {
-      const d = await get<{ runtime?: number | null; status?: string }>(`/movie/${result.externalId}`, {}, signal);
-      const release = d.status === 'Released' ? 'released' : d.status ? 'announced' : undefined;
-      return { ...result, total: d.runtime || null, release };
-    }
-    const d = await get<{ number_of_episodes?: number | null; status?: string }>(`/tv/${result.externalId}`, {}, signal);
-    const release = d.status === 'Ended' || d.status === 'Canceled' ? 'released' : d.status === 'Returning Series' ? 'ongoing' : d.status ? 'announced' : undefined;
-    return { ...result, total: d.number_of_episodes || null, release };
+    const d = await tmdbDetail(result.externalId, category, opts?.signal);
+    return { ...result, total: d.total, release: d.release, seasons: d.seasons, universe: d.universe };
   },
 };

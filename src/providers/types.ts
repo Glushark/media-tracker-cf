@@ -18,6 +18,10 @@ export interface MetadataResult {
   url?: string;
   /** id в MyAnimeList: у Shikimori такие же id, по ним подтягиваются русские названия */
   malId?: number;
+  /** Сезоны сериала, если источник их знает */
+  seasons?: { number: number; title: string; episodes: number; year: number | null }[];
+  /** Серия фильмов, к которой относится тайтл */
+  universe?: string;
   /** минуты (фильм), серии, главы или страницы; null, если неизвестно */
   total: number | null;
 }

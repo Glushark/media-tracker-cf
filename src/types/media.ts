@@ -30,6 +30,8 @@ export interface ExternalRef {
   /** Связи с другими сезонами уже проверены */
   franchised?: boolean;
   briefed?: boolean;
+  /** Сезоны сериала или вселенная фильма уже проверены в TMDB */
+  grouped?: boolean;
   /** Жанры и описание подтянуты из источника */
   detailed?: boolean;
 }
@@ -63,6 +65,8 @@ export interface MediaItem {
   description?: string;
   genres: string[];
   tags: string[];
+  /** Вселенная или серия фильмов: «Звёздные войны», «Гарри Поттер». Тайтлы собираются по одинаковому названию */
+  universe?: string;
   /** Страница, где смотрят или читают: кнопка «Начать» и «Продолжить» ведёт сюда */
   url?: string;
   progress: Progress;
@@ -88,5 +92,6 @@ export interface Filters {
   favorite: boolean;
   genre: string;
   tag: string;
+  universe: string;
   sort: SortKey;
 }
