@@ -133,6 +133,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       universe: str(r.universe).trim() || undefined,
       universeOrder: numOrNull(r.universeOrder) ?? undefined,
       universeOff: r.universeOff === true ? true : undefined,
+      universeSide: typeof r.universeSide === 'boolean' ? r.universeSide : undefined,
       newsSkip: Array.isArray(r.newsSkip) ? r.newsSkip.map(String) : undefined,
       progress: {
         current: Math.max(0, numOrNull(p.current) ?? 0),

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, CheckSquare, LayoutGrid, List, Orbit, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckSquare, Eye, EyeOff, LayoutGrid, List, Orbit, Search, Trash2, X } from 'lucide-react';
 import type { Category, Release, MediaItem, SortKey } from '@/types/media';
 import { useFilters } from '@/hooks/useFilters';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, SORTS, STATUSES, STATUS_KEYS } from '@/lib/constants';
 import { listUniverses, readUniverseSort, saveUniverseSort, type UniverseSort } from '@/lib/universe';
+import type { NewsApi } from '@/hooks/useNews';
+import { Related } from './Related';
 import { Universes } from './Universes';
 import { GridCard } from '../title/GridCard';
 import { LIST_COLS, ListRow } from '../title/ListRow';
@@ -35,12 +37,16 @@ interface Props {
   onOpen: (item: MediaItem) => void;
   onDeleteMany: (ids: string[]) => void;
   onUniverse: (ids: string[], name: string) => void;
+  news: NewsApi;
+  /** Открыть эту вселенную (переход из карточки тайтла). at отличает повторные переходы */
+  openUniverse: { name: string; at: number } | null;
 }
 
-export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany, onUniverse }: Props) {
+export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany, onUniverse, news, openUniverse }: Props) {
   const [universeSort, setUniverseSort] = useState<UniverseSort>(readUniverseSort);
   const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items, universeSort);
   const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [related, setRelated] = useState(false);
   const [byUniverse, setByUniverse] = useState(false);
   /** Категория для плиток вселенных: показываем те, где есть такие тайтлы */
   const [tileCat, setTileCat] = useState<Category | 'all'>('all');
@@ -78,11 +84,29 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
     return () => io.disconnect();
   }, [hasMore, limit, view]);
   const universes = useMemo(() => listUniverses(items, universeSort), [items, universeSort]);
+  useEffect(() => {
+    if (!openUniverse) return;
+    setByUniverse(true);
+    setSelectMode(false);
+    reset();
+    set('universe', openUniverse.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openUniverse]);
+  const current = universes.find((x) => x.name === filters.universe) ?? null;
   // Номер по порядку считается по всей вселенной, поэтому фильтры и поиск его не сбивают
   const places = useMemo(() => {
-    const u = universes.find((x) => x.name === filters.universe);
-    return u ? new Map(u.items.map((i, n) => [i.id, n + 1])) : null;
-  }, [universes, filters.universe]);
+    return current ? new Map(current.main.map((i, n) => [i.id, n + 1])) : null;
+  }, [current]);
+  /** Внутри вселенной список делится на блоки, в остальных случаях блок один, без заголовка */
+  const sections = useMemo(() => {
+    if (!current) return [{ title: '', list: visible }];
+    const pick = (group: MediaItem[]) => { const ids = new Set(group.map((i) => i.id)); return visible.filter((i) => ids.has(i.id)); };
+    return [
+      { title: '', list: pick(current.main) },
+      { title: 'Первоисточник', list: pick(current.sources) },
+      { title: 'Связано', list: pick(current.side) },
+    ].filter((s) => s.list.length);
+  }, [current, visible]);
   // Плитки вселенных показываем, пока не выбрана одна из них и не идёт отбор тайтлов
   const tiles = byUniverse && filters.universe === 'all' && !selectMode;
   const tileList = useMemo(() => {
@@ -91,6 +115,8 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
     return q ? list.filter((u) => u.name.toLowerCase().includes(q) || u.items.some((i) => i.title.toLowerCase().includes(q))) : list;
   }, [universes, filters.q, tileCat]);
   // Фильтр из чипов относится к тайтлам, поэтому с плиток вселенных он возвращает к списку
+  // В каждую вселенную заходим со скрытыми связанными: иначе каталог опрашивался бы без просьбы
+  useEffect(() => setRelated(false), [filters.universe]);
   const pick: typeof set = (key, value) => { if (tiles) setByUniverse(false); set(key, value); };
   const applyUniverse = (name: string) => {
     onUniverse(picked.map((i) => i.id), name);
@@ -165,6 +191,9 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
           {filters.universe !== 'all' && (<>
           <button onClick={() => set('universe', 'all')} className="neon neon-sm btn-white press inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"><ArrowLeft size={15} />Назад</button>
           <h2 className="min-w-0 truncate font-display text-[18px]">{filters.universe}</h2>
+          <button type="button" onClick={() => setRelated((v) => !v)} aria-expanded={related} className={`neon neon-sm press inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-semibold ${related ? 'neon-on' : 'btn-white'}`}>
+            {related ? <EyeOff size={15} /> : <Eye size={15} />}{related ? 'Скрыть связанные' : 'Показать связанные'}
+          </button>
           </>)}
           <div className="glass-sm flex gap-1 rounded-lg border p-1 sm:ml-auto" role="group" aria-label="Порядок во вселенной">
             {([['story', 'По событиям'], ['release', 'По выходу']] as const).map(([k, label]) => (
@@ -240,19 +269,25 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         <div className="rounded-xl border border-dashed border-line p-10 text-center text-muted">
           {items.length === 0 ? 'Библиотека пуста. Нажмите «Добавить» или импортируйте данные.' : 'Ничего не найдено. Измените запрос или сбросьте фильтры.'}
         </div>
-      ) : view === 'grid' ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {visible.map((i) => <GridCard key={i.id} item={i} place={places?.get(i.id)} selected={selected.has(i.id)} {...cardProps} />)}
-        </div>
-      ) : (
-        <div className="glass overflow-hidden rounded-xl border">
-          <div className={`hidden gap-3 border-b border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid ${LIST_COLS}`}>
-            <div>Название</div><div>Тип</div><div>Статус</div><div>Прогресс</div><div>Оценка</div><div />
-          </div>
-          {visible.map((i) => <ListRow key={i.id} item={i} place={places?.get(i.id)} selected={selected.has(i.id)} {...cardProps} />)}
-        </div>
-      )}
+      ) : sections.map(({ title, list }) => (
+        <section key={title} className="flex flex-col gap-3">
+          {title && <h3 className="font-display text-[15px]">{title}</h3>}
+          {view === 'grid' ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+              {list.map((i) => <GridCard key={i.id} item={i} place={places?.get(i.id)} selected={selected.has(i.id)} {...cardProps} />)}
+            </div>
+          ) : (
+            <div className="glass overflow-hidden rounded-xl border">
+              <div className={`hidden gap-3 border-b border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid ${LIST_COLS}`}>
+                <div>Название</div><div>Тип</div><div>Статус</div><div>Прогресс</div><div>Оценка</div><div />
+              </div>
+              {list.map((i) => <ListRow key={i.id} item={i} place={places?.get(i.id)} selected={selected.has(i.id)} {...cardProps} />)}
+            </div>
+          )}
+        </section>
+      ))}
       {hasMore && !tiles && <div ref={sentinel} className="h-10" aria-hidden="true" />}
+      {current && !selectMode && <Related key={current.name} name={current.name} members={current.items} items={items} api={news} open={related} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types/media';
-import { addSeasons, checkNews, itemFromNews, loadNews, NEWS_EVERY, saveNews, visibleNews, type NewsItem } from '@/lib/news';
+import { addSeasons, checkNews, itemFromPart, loadNews, NEWS_EVERY, saveNews, visibleNews, type Part } from '@/lib/news';
 
 interface Deps {
   items: MediaItem[];
@@ -25,9 +25,9 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
     setProgress(0);
     setError('');
     try {
-      const res = await checkNews({ getItems, transform, signal: ctrl.signal, onProgress: setProgress }, loadNews().items);
+      const res = await checkNews({ getItems, transform, signal: ctrl.signal, onProgress: setProgress }, loadNews().families);
       // При сбое время не запоминаем: попробуем ещё раз при следующем открытии
-      const next = { checkedAt: res.errors.length ? loadNews().checkedAt : Date.now(), items: res.items };
+      const next = { checkedAt: res.errors.length ? loadNews().checkedAt : Date.now(), families: res.families };
       saveNews(next);
       setState(next);
       setError(res.errors.join(' '));
@@ -49,23 +49,28 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
   }, [ready, check]);
   useEffect(() => () => running.current?.abort(), []);
 
-  const news = useMemo(() => visibleNews(state.items, items), [state, items]);
+  const news = useMemo(() => visibleNews(state, items), [state, items]);
 
-  const accept = useCallback(async (n: NewsItem) => {
-    setBusy((b) => new Set(b).add(n.key));
+  /** Добавить в планы. universe — куда положить; если не задана, берётся у карточки-повода. */
+  const accept = useCallback(async (p: Part, sourceId?: string, universe?: string) => {
+    setBusy((b) => new Set(b).add(p.key));
     setError('');
     try {
-      const src = getItems().find((i) => i.id === n.sourceId);
-      if (n.kind === 'season') { if (src) save(addSeasons(src, n)); } else save(await itemFromNews(n, src));
+      const find = (id?: string) => getItems().find((i) => i.id === id);
+      if (p.type === 'season') {
+        const show = find(p.itemId);
+        if (show) save(addSeasons(show, p));
+      } else save(await itemFromPart(p, universe ?? find(sourceId)?.universe));
     } catch (e) {
-      setError(`Не удалось добавить «${n.title}». ${e instanceof Error ? e.message : ''}`);
+      setError(`Не удалось добавить «${p.title}». ${e instanceof Error ? e.message : ''}`);
     } finally {
-      setBusy((b) => { const x = new Set(b); x.delete(n.key); return x; });
+      setBusy((b) => { const x = new Set(b); x.delete(p.key); return x; });
     }
   }, [getItems, save]);
 
-  const skip = useCallback((n: NewsItem) => {
-    transform((all) => all.map((i) => (i.id === n.sourceId ? { ...i, newsSkip: [...new Set([...(i.newsSkip ?? []), n.key])], updatedAt: i.updatedAt + 1 } : i)));
+  /** Отказ записывается в любую карточку той же истории: ключ части неповторим, а искать его будем во всех. */
+  const skip = useCallback((p: Part, holderId: string) => {
+    transform((all) => all.map((i) => (i.id === holderId ? { ...i, newsSkip: [...new Set([...(i.newsSkip ?? []), p.key])], updatedAt: i.updatedAt + 1 } : i)));
   }, [transform]);
 
   return { news, checkedAt: state.checkedAt, progress, error, busy, check, accept, skip };

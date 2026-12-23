@@ -1,4 +1,4 @@
-import type { MediaItem, Release, Season } from '@/types/media';
+import type { Category, MediaItem, Release, Season } from '@/types/media';
 import { isAbort, ProviderError } from '@/providers/types';
 import { tmdbCollection, tmdbDetail, tmdbMovie, type TmdbDetail, type TmdbSeason } from '@/providers/tmdb';
 import { shikimoriDetail, shikimoriQuery, type ShikiNode } from '@/providers/shikimori';
@@ -8,61 +8,197 @@ import { hasSeasons, recalc } from './seasons';
 import { plannedSeasons, splitBySeasons, spreadProgress, tmdbId } from './tmdbEnrich';
 
 /*
- * «Новинки»: что вышло или анонсировано у того, что вы смотрели.
- * Факты (сколько серий, вышло или онгоинг) обновляются молча, а новый сезон, фильм или аниме
- * только предлагается: в список он попадает по кнопке. Отказ хранится в карточке (newsSkip),
- * поэтому с синхронизацией о нём знают все устройства.
+ * «Новинки» и «Показать связанные».
+ *
+ * Проверка собирает семьи: все части франшизы (Shikimori), серии фильмов (TMDB) или сезоны сериала.
+ * Что из них показать, решается при отрисовке по текущему списку (visibleNews): только следующая часть
+ * после досмотренного. Досмотрели второй сезон — третий появится сразу, без новой проверки.
+ * Отказ хранится в карточке (newsSkip), поэтому с синхронизацией о нём знают все устройства.
  */
-export interface NewsItem {
+
+/** Одна часть семьи: тайтл каталога или сезон сериала. */
+export interface Part {
   key: string;
-  kind: 'season' | 'movie' | 'anime';
-  /** Карточка, из-за которой это предложено */
-  sourceId: string;
-  sourceTitle: string;
+  type: 'anime' | 'manga' | 'ranobe' | 'movie' | 'season';
+  id: string;
   title: string;
-  posterUrl?: string;
+  /** Основная часть истории, а не спецвыпуск или мини-серии */
+  main: boolean;
+  /** Продолжение, которое стоит предложить, даже если оно вышло давно и вы смотрели более поздние части */
+  gap?: boolean;
   /** ГГГГ-ММ-ДД, если известна */
   date?: string;
   release?: Release;
-  /** Номер в каталоге */
-  id: string;
-  /** Все сезоны сериала на момент проверки (для kind: season) */
+  posterUrl?: string;
+  /** Для сезона: карточка сериала, номер и все сезоны по данным TMDB */
+  itemId?: string;
+  number?: number;
   seasons?: TmdbSeason[];
-  /** Сколько первых сезонов уже есть в карточке */
-  known?: number;
+  /** Поля для новой карточки Shikimori */
   node?: ShikiNode;
 }
-export interface NewsState { checkedAt: number; items: NewsItem[] }
+export interface NewsItem extends Part { sourceId: string; sourceTitle: string }
+interface Family { kind: 'anime' | 'movie' | 'show'; parts: Part[] }
+export interface NewsState { checkedAt: number; families: Family[] }
 
-const KEY = 'mediatracker.news';
+const KEY = 'mediatracker.news2';
 export const NEWS_EVERY = 20 * 3600 * 1000;
 export function loadNews(): NewsState {
   try {
+    localStorage.removeItem('mediatracker.news');
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '') as NewsState;
-    if (Array.isArray(raw.items)) return raw;
+    if (Array.isArray(raw.families)) return raw;
   } catch { /* ещё не проверяли */ }
-  return { checkedAt: 0, items: [] };
+  return { checkedAt: 0, families: [] };
 }
 export function saveNews(s: NewsState): void {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* не критично: проверим ещё раз */ }
 }
 
-/** Смотрел или смотрит. Брошенное и то, что только в планах, новинок не порождает. */
-const watched = (i: MediaItem) => i.status === 'completed' || i.status === 'in_progress' || i.status === 'on_hold';
+const started = (i: MediaItem) => i.status === 'completed' || i.status === 'in_progress' || i.status === 'on_hold';
 const isShow = (i: MediaItem) => i.category === 'series' || i.category === 'drama';
+const isText = (i: MediaItem) => i.category === 'manga' || i.category === 'book';
 
-/** Номера тайтла в Shikimori, включая его сезоны. У старого импорта номер есть только в id. */
+/** Номера аниме в Shikimori, включая сезоны карточки. У старого импорта номер есть только в id. */
 export function shikiIds(i: MediaItem): number[] {
   const one = (x: { id: string; external?: MediaItem['external'] }) =>
     x.external?.source === 'shikimori' && x.external.id ? Number(x.external.id) : Number(/^shikimori-anime-(\d+)$/.exec(x.id)?.[1] ?? 0);
   return i.category === 'anime' ? [i, ...(i.seasons ?? [])].map(one).filter((n) => n > 0) : [];
 }
+/** Номер манги или ранобэ в Shikimori (нумерация у них общая, но отдельная от аниме). */
+function textId(i: MediaItem): number {
+  if (!isText(i)) return 0;
+  if (i.external?.source === 'shikimori' && i.external.id) return Number(i.external.id) || 0;
+  const byId = /^shikimori-(?:manga|ranobe)-(\d+)$/.exec(i.id)?.[1];
+  // Старые карточки без номера: он есть в ссылке на Shikimori или в адресе постера
+  const byLink = /shikimori\.\w+\/(?:mangas|ranobe)\/[a-z]*(\d+)/.exec(i.url ?? '')?.[1] ?? /shikimori\.\w+\/system\/mangas\/\w+\/(\d+)\./.exec(i.posterUrl ?? '')?.[1];
+  return Number(byId ?? byLink ?? 0);
+}
+
+/** Мини-серии и спецвыпуски. Часовой спецвыпуск — это уже фильм, поэтому смотрим на длину. */
+const isSide = (n: ShikiNode) =>
+  n.kind === 'special' || n.kind === 'music' || n.kind === 'pv' || n.kind === 'cm' || (n.kind === 'tv_special' && n.duration < 60) || (n.duration > 0 && n.duration < 15);
+
+const animePart = (n: ShikiNode): Part => ({
+  key: `shikimori-anime-${n.id}`, type: 'anime', id: String(n.id), title: n.title, main: !isSide(n) && n.kind !== 'ova', gap: n.kind === 'tv',
+  date: n.date, release: n.release, posterUrl: n.posterUrl, node: n,
+});
+const textPart = (n: ShikiNode): Part => {
+  const type = n.kind === 'novel' || n.kind === 'light_novel' ? 'ranobe' : 'manga';
+  return { key: `shikimori-${type}-${n.id}`, type, id: String(n.id), title: n.title, main: true, date: n.date, release: n.release, posterUrl: n.posterUrl, node: n };
+};
+
+const byDate = (a: Part, b: Part) => (a.date ?? '9').localeCompare(b.date ?? '9') || (a.number ?? 0) - (b.number ?? 0);
+const today = () => new Date().toISOString().slice(0, 10);
+
+/* ---------- что показать ---------- */
+
+type State = 'done' | 'have' | 'skip' | 'none';
+
+/**
+ * Следующие части после досмотренного. Не больше двух: продолжение и, если есть свежая, мини-серия или OVA.
+ * Продолжение, которое уже в списке, но не досмотрено, закрывает собой всё, что за ним.
+ */
+export function nextParts(sorted: Part[], stateOf: (p: Part) => State): Part[] {
+  const st = sorted.map(stateOf);
+  const first = st.indexOf('done');
+  if (first < 0) return [];
+  const last = st.lastIndexOf('done');
+  const lastMain = sorted.reduce((acc, p, k) => (p.main && st[k] === 'done' ? k : acc), first);
+  const out: Part[] = [];
+  for (let k = first + 1; k < sorted.length; k++) {
+    if (!sorted[k].main || st[k] === 'done') continue;
+    const inGap = k < lastMain;
+    // Пропуск между досмотренными: интересны только настоящие сезоны, и отказ от них не закрывает новые
+    if (inGap && (!sorted[k].gap || st[k] === 'skip')) continue;
+    // Пропущенная часть уже в планах: остальные пропуски подождут, а новинки после последней досмотренной покажем
+    if (inGap && st[k] === 'have') { k = lastMain; continue; }
+    if (st[k] === 'none') out.push(sorted[k]);
+    break;
+  }
+  const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const side = sorted.find((p, k) => k > last && !p.main && st[k] === 'none' && (p.release !== 'released' || (p.date ?? '') >= since));
+  if (side && (!out.length || byDate(side, out[0]) < 0)) out.push(side);
+  return out;
+}
+
+const norm = (s?: string) => (s ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Поиск карточек по номерам каталогов. */
+function indexItems(items: MediaItem[]) {
+  const map = new Map<string, MediaItem>();
+  const skip = new Set<string>();
+  for (const i of items) {
+    i.newsSkip?.forEach((k) => skip.add(k));
+    shikiIds(i).forEach((n) => map.set(`anime:${n}`, i));
+    const t = textId(i);
+    if (t) map.set(`text:${t}`, i);
+    if (i.category === 'movie') {
+      map.set(`movie-title:${norm(i.title)}`, i);
+      const id = tmdbId(i);
+      if (id) map.set(`movie:${id}`, i);
+    }
+  }
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const find = (p: Part): MediaItem | undefined => {
+    if (p.type === 'anime') return map.get(`anime:${p.id}`);
+    if (p.type === 'movie') return map.get(`movie:${p.id}`) ?? map.get(`movie-title:${norm(p.title)}`);
+    if (p.type === 'season') return byId.get(p.itemId ?? '');
+    return map.get(`text:${p.id}`);
+  };
+  const stateOf = (p: Part): State => {
+    const i = find(p);
+    if (p.type === 'season') {
+      if (!i) return 'skip';
+      const known = knownSeasons(i, p.seasons ?? []);
+      if ((p.number as number) > known) return skip.has(p.key) ? 'skip' : 'none';
+      const s = i.seasons?.find((x, k) => seasonNumber(x, k) === p.number);
+      const status = s?.status ?? i.status;
+      return status === 'completed' || status === 'dropped' ? 'done' : 'have';
+    }
+    if (!i) return skip.has(p.key) ? 'skip' : 'none';
+    if (p.type === 'anime' && hasSeasons(i)) {
+      const s = i.seasons?.find((x) => shikiIds({ ...i, id: x.id, external: x.external, seasons: undefined })[0] === Number(p.id));
+      if (s) return s.status === 'completed' || s.status === 'dropped' ? 'done' : 'have';
+    }
+    return i.status === 'completed' || i.status === 'dropped' ? 'done' : 'have';
+  };
+  return { find, stateOf, isSkipped: (p: Part) => skip.has(p.key) };
+}
+
+/** Новинки по текущему списку. */
+export function visibleNews(state: NewsState, items: MediaItem[]): NewsItem[] {
+  if (!state.families.length) return [];
+  const { find, stateOf } = indexItems(items);
+  const out: NewsItem[] = [];
+  for (const f of state.families) {
+    const mine = f.parts.filter((p) => stateOf(p) === 'done');
+    // Повод: последнее досмотренное. Брошенное продолжений не предлагает
+    const source = mine.length ? find(mine[mine.length - 1]) : undefined;
+    if (!source || source.status === 'dropped') continue;
+    for (const p of nextParts(f.parts, stateOf)) out.push({ ...p, sourceId: source.id, sourceTitle: source.title });
+  }
+  // Сначала то, что уже можно смотреть, свежее выше; потом ближайшие премьеры; без даты в конце
+  return out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.date ?? '').localeCompare(a.date ?? '') : (a.date ?? '').localeCompare(b.date ?? '')));
+}
+const isOut = (n: Part) => (n.release ? n.release !== 'announced' : !!n.date && n.date <= today());
+const rank = (n: Part) => (isOut(n) ? 0 : n.date ? 1 : 2);
+
+const dateFmt = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' });
+export function partWhen(n: Part): string {
+  const when = n.date ? dateFmt.format(new Date(`${n.date}T12:00:00`)) : '';
+  if (n.release === 'ongoing') return 'Выходит сейчас';
+  if (isOut(n)) return when ? `Вышло ${when}` : 'Уже вышло';
+  return when ? `Выйдет ${when}` : 'Дата выхода неизвестна';
+}
+
+/* ---------- сезоны сериалов ---------- */
+
+const seasonNumber = (s: Season, k: number) => Number(/-s(\d+)$/.exec(s.id)?.[1] ?? k + 1);
 
 /** Сколько первых сезонов TMDB уже учтено в карточке. */
 function knownSeasons(i: MediaItem, list: TmdbSeason[]): number {
-  if (i.seasons?.length) {
-    return Math.max(...i.seasons.map((s, k) => Number(/-s(\d+)$/.exec(s.id)?.[1] ?? k + 1)));
-  }
+  if (i.seasons?.length) return Math.max(...i.seasons.map(seasonNumber));
   let sum = 0;
   let n = 0;
   for (const s of list) {
@@ -72,6 +208,12 @@ function knownSeasons(i: MediaItem, list: TmdbSeason[]): number {
   }
   return n;
 }
+
+const seasonParts = (i: MediaItem, d: TmdbDetail): Part[] =>
+  d.seasons.map((s) => ({
+    key: `tmdb-tv-${tmdbId(i)}-s${s.number}`, type: 'season', id: tmdbId(i) as string, itemId: i.id, number: s.number, title: `${i.title}: сезон ${s.number}`,
+    main: true, date: s.date, posterUrl: i.posterUrl, seasons: d.seasons,
+  }));
 
 /** Тихое обновление фактов о сериале. Досмотренные сезоны не трогаем: они досмотрены в том виде, в каком были. */
 export function refreshShow(i: MediaItem, d: TmdbDetail): MediaItem {
@@ -103,11 +245,13 @@ const refreshMovie = (i: MediaItem, d: TmdbDetail): MediaItem => {
 };
 
 const refreshAnime = (i: MediaItem, n: ShikiNode): MediaItem => {
-  const total = n.episodes && i.status !== 'completed' && n.episodes >= i.progress.current ? n.episodes : i.progress.total;
+  const total = n.total && i.status !== 'completed' && n.total >= i.progress.current ? n.total : i.progress.total;
   const year = i.year ?? n.year;
   const release = n.release ?? i.release;
   return total === i.progress.total && year === i.year && release === i.release ? i : { ...i, year, release, progress: { ...i.progress, total } };
 };
+
+/* ---------- проверка ---------- */
 
 interface Options {
   getItems: () => MediaItem[];
@@ -115,156 +259,141 @@ interface Options {
   signal: AbortSignal;
   onProgress: (share: number) => void;
 }
-export interface CheckResult { items: NewsItem[]; errors: string[] }
+type Patches = Map<string, (i: MediaItem) => MediaItem>;
 
-const sleep = (ms: number, signal: AbortSignal) =>
+const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+    signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
   });
 /** У Shikimori не больше 90 запросов в минуту */
-const SHIKI_PAUSE = 700;
+const SHIKI_PAUSE = 800;
 const chunks = <T,>(list: T[], n: number): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, k) => list.slice(k * n, k * n + n));
-const norm = (s?: string) => (s ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-async function checkTmdb({ getItems, transform, signal, onProgress }: Options): Promise<NewsItem[]> {
-  const all = getItems();
-  const list = all.filter((i) => tmdbId(i) && (isShow(i) || (i.category === 'movie' && (watched(i) || i.release !== 'released'))));
-  const patches = new Map<string, (i: MediaItem) => MediaItem>();
-  const out: NewsItem[] = [];
-  const collections = new Map<string, MediaItem>();
+/** Тайтл мог исчезнуть из TMDB: это не повод бросать всю проверку. */
+async function detailOrNull(id: string, category: Category, signal?: AbortSignal): Promise<TmdbDetail | null> {
+  try {
+    return await tmdbDetail(id, category, signal);
+  } catch (e) {
+    if (e instanceof ProviderError && e.status === 404) return null;
+    throw e;
+  }
+}
+const collectionParts = async (cid: string, signal?: AbortSignal): Promise<Part[]> =>
+  (await tmdbCollection(cid, signal)).map((p): Part => ({ key: `tmdb-movie-${p.id}`, type: 'movie', id: p.id, title: p.title, main: true, gap: true, date: p.date, posterUrl: p.posterUrl })).sort(byDate);
+
+async function checkTmdb({ getItems, transform, signal, onProgress }: Options): Promise<Family[]> {
+  const list = getItems().filter((i) => tmdbId(i) && (isShow(i) || (i.category === 'movie' && (started(i) || i.release !== 'released'))));
+  const patches: Patches = new Map();
+  const out: Family[] = [];
+  const collections = new Set<string>();
   let done = 0;
   for (const group of chunks(list, 4)) {
     await Promise.all(group.map(async (i) => {
-      const id = tmdbId(i) as string;
-      let d: TmdbDetail;
-      try {
-        d = await tmdbDetail(id, i.category, signal);
-      } catch (e) {
-        if (e instanceof ProviderError && e.status === 404) return; // тайтл удалили из TMDB
-        throw e;
-      }
+      const d = await detailOrNull(tmdbId(i) as string, i.category, signal);
+      if (!d) return;
       patches.set(i.id, (cur) => (isShow(cur) ? refreshShow(cur, d) : refreshMovie(cur, d)));
-      if (!watched(i)) return;
-      if (d.collectionId) {
-        // Повод показываем самый свежий: его вы скорее помните
-        const prev = collections.get(d.collectionId);
-        if (!prev || (i.year ?? 0) > (prev.year ?? 0)) collections.set(d.collectionId, i);
-      }
-      const known = isShow(i) ? knownSeasons(i, d.seasons) : 0;
-      const last = d.seasons[d.seasons.length - 1];
-      if (!isShow(i) || !last || last.number <= known) return;
-      const first = d.seasons.find((s) => s.number > known) as TmdbSeason;
-      out.push({
-        key: `tmdb-tv-${id}-s${last.number}`, kind: 'season', sourceId: i.id, sourceTitle: i.title, id, posterUrl: i.posterUrl,
-        title: `${i.title}: ${first.number === last.number ? `сезон ${last.number}` : `сезоны ${first.number}–${last.number}`}`,
-        date: first.date, seasons: d.seasons, known,
-      });
+      if (!started(i)) return;
+      if (d.collectionId) collections.add(d.collectionId);
+      if (isShow(i) && d.seasons.length > 1) out.push({ kind: 'show', parts: seasonParts(i, d) });
     }));
     done += group.length;
     onProgress(done / list.length);
   }
-  const have = new Set(all.filter((i) => i.category === 'movie').map(tmdbId));
-  const names = new Set(all.filter((i) => i.category === 'movie').map((i) => norm(i.title)));
-  for (const [cid, src] of collections) {
-    const parts = await tmdbCollection(cid, signal);
-    for (const p of parts) {
-      if (have.has(p.id) || names.has(norm(p.title))) continue;
-      out.push({ key: `tmdb-movie-${p.id}`, kind: 'movie', sourceId: src.id, sourceTitle: src.title, id: p.id, title: p.title, posterUrl: p.posterUrl, date: p.date });
-    }
-  }
+  for (const cid of collections) out.push({ kind: 'movie', parts: await collectionParts(cid, signal) });
   applyPatches(transform, patches);
   return out;
 }
 
-async function checkAnime({ getItems, transform, signal, onProgress }: Options): Promise<NewsItem[]> {
-  const all = getItems().filter((i) => i.category === 'anime');
-  const have = new Set(all.flatMap(shikiIds));
-  const byId = new Map<number, MediaItem>();
-  all.forEach((i) => shikiIds(i).forEach((id) => byId.set(id, i)));
-  const patches = new Map<string, (i: MediaItem) => MediaItem>();
-  const sources = new Map<string, MediaItem>();
-  /** Франшиза → мои тайтлы в ней */
-  const families = new Map<string, Map<string, { item: MediaItem; date?: string }>>();
+/** Что мы уже знаем о тайтле Shikimori: франшиза, дата, побочное ли. Меняется редко, поэтому храним и не переспрашиваем. */
+interface Known { f?: string; d?: string; s?: 1; day: number }
+const KNOWN_KEY = 'mediatracker.shiki';
+const loadKnown = (): Record<string, Known> => { try { return JSON.parse(localStorage.getItem(KNOWN_KEY) ?? '{}') as Record<string, Known>; } catch { return {}; } };
 
-  const idGroups = chunks([...byId.keys()], 50);
-  for (const [n, ids] of idGroups.entries()) {
-    for (const node of await shikimoriQuery({ ids: ids.join(',') }, signal)) {
-      const i = byId.get(node.id);
-      if (!i) continue;
-      if (!hasSeasons(i)) patches.set(i.id, (cur) => refreshAnime(cur, node));
-      if (node.franchise) {
-        const fam = families.get(node.franchise) ?? new Map<string, { item: MediaItem; date?: string }>();
-        const prev = fam.get(i.id);
-        // У карточки с сезонами дата первого из них
-        if (!prev || (node.date ?? '9') < (prev.date ?? '9')) fam.set(i.id, { item: i, date: node.date });
-        families.set(node.franchise, fam);
-      }
-      if (watched(i) && node.franchise) {
-        const prev = sources.get(node.franchise);
-        if (!prev || i.updatedAt > prev.updatedAt) sources.set(node.franchise, i);
-      }
+async function checkAnime({ getItems, transform, signal, onProgress }: Options): Promise<Family[]> {
+  const items = getItems();
+  const byKey = new Map<string, MediaItem>();
+  items.forEach((i) => { shikiIds(i).forEach((id) => byKey.set(`a${id}`, i)); const t = textId(i); if (t) byKey.set(`m${t}`, i); });
+  const known = loadKnown();
+  const day = Math.floor(Date.now() / 864e5);
+  const patches: Patches = new Map();
+
+  // Спрашиваем о новых, о невышедших (у них меняются серии и статус) и раз в неделю об одиночках: у них могла появиться франшиза
+  const ask = [...byKey].filter(([k, i]) => { const n = known[k]; return !n || !n.d || i.release !== 'released' || (!n.f && day - n.day >= 7); }).map(([k]) => k);
+  const groups = [...chunks(ask.filter((k) => k[0] === 'a'), 50), ...chunks(ask.filter((k) => k[0] === 'm'), 50)];
+  for (const [n, keys] of groups.entries()) {
+    const type = keys[0][0] === 'a' ? 'animes' : 'mangas';
+    for (const node of await shikimoriQuery(type, { ids: keys.map((k) => k.slice(1)).join(',') }, signal)) {
+      const key = `${keys[0][0]}${node.id}`;
+      known[key] = { f: node.franchise, d: node.date, s: type === 'animes' && isSide(node) ? 1 : undefined, day };
+      const i = byKey.get(key);
+      if (i && type === 'animes' && !hasSeasons(i)) patches.set(i.id, (cur) => refreshAnime(cur, node));
     }
-    onProgress(((n + 1) / idGroups.length) * 0.4);
+    onProgress(((n + 1) / groups.length) * 0.4);
     await sleep(SHIKI_PAUSE, signal);
   }
+  try { localStorage.setItem(KNOWN_KEY, JSON.stringify(known)); } catch { /* не критично: переспросим */ }
 
-  gatherFamilies(families, patches);
-
-  // Анонсы и онгоинги всегда, а вышедшее только за последний год: иначе список превратится в архив
-  const now = new Date();
-  const since = new Date(now.getTime() - 365 * 864e5).toISOString().slice(0, 10);
-  const recent = `${now.getFullYear()},${now.getFullYear() - 1}`;
-  const out = new Map<number, NewsItem>();
-  const groups = chunks([...sources.keys()], 30);
-  for (const [n, names] of groups.entries()) {
-    for (const extra of [{ status: 'anons,ongoing' }, { status: 'released', season: recent }] as Record<string, string>[]) {
-      for (let page = 1; page <= 5; page++) {
-        const nodes = await shikimoriQuery({ franchise: names.join(','), kind: 'tv,movie,ona,ova', page, ...extra }, signal);
-        for (const node of nodes) {
-          const src = node.franchise ? sources.get(node.franchise) : undefined;
-          if (!src || have.has(node.id) || (node.release === 'released' && (node.date ?? '') < since)) continue;
-          out.set(node.id, {
-            key: `shikimori-anime-${node.id}`, kind: 'anime', sourceId: src.id, sourceTitle: src.title, id: String(node.id),
-            title: node.title, posterUrl: node.posterUrl, date: node.date, release: node.release, node,
-          });
-        }
-        await sleep(SHIKI_PAUSE, signal);
-        if (nodes.length < 50) break;
-      }
-    }
-    onProgress(0.4 + ((n + 1) / groups.length) * 0.6);
+  // Вселенные собираем сразу: если дальше Shikimori откажет, это уже останется
+  const families = new Map<string, Map<string, Member>>();
+  for (const [key, item] of byKey) {
+    const k = known[key];
+    if (!k?.f) continue;
+    const fam = families.get(k.f) ?? new Map<string, Member>();
+    const prev = fam.get(item.id);
+    if (!prev || (k.d ?? '9') < (prev.date ?? '9')) fam.set(item.id, { item, date: k.d, side: !!k.s });
+    families.set(k.f, fam);
   }
+  gatherFamilies(families, patches);
   applyPatches(transform, patches);
-  return [...out.values()];
+
+  const mine = [...families].filter(([, fam]) => [...fam.values()].some((m) => m.item.category === 'anime' && (m.item.status === 'completed' || hasSeasons(m.item)))).map(([f]) => f);
+  const parts = new Map<string, Part[]>();
+  const nameGroups = chunks(mine, 15);
+  for (const [n, names] of nameGroups.entries()) {
+    for (let page = 1; page <= 10; page++) {
+      const nodes = await shikimoriQuery('animes', { franchise: names.join(','), kind: 'tv,movie,ona,ova,tv_special', page }, signal);
+      for (const node of nodes) if (node.franchise) parts.set(node.franchise, [...(parts.get(node.franchise) ?? []), animePart(node)]);
+      await sleep(SHIKI_PAUSE, signal);
+      if (nodes.length < 50) break;
+    }
+    onProgress(0.4 + ((n + 1) / nameGroups.length) * 0.6);
+  }
+  // Где всё уже в списке, хранить нечего
+  const { stateOf } = indexItems(getItems());
+  return [...parts.values()].filter((p) => p.some((x) => stateOf(x) === 'none')).map((p) => ({ kind: 'anime', parts: p.sort(byDate) }));
 }
 
 /** Дата выхода числом: 2024-01-06 → 20240106. По ней аниме встают в порядок просмотра. */
 export const dateOrder = (date?: string) => (date ? Number(date.replace(/-/g, '')) || undefined : undefined);
 
+interface Member { item: MediaItem; date?: string; side: boolean }
+
 /**
- * Собирает аниме одной франшизы во вселенную, если их в списке хотя бы два.
+ * Собирает аниме и мангу одной франшизы во вселенную, если их в списке хотя бы два.
  * То, что вы уже собрали или убрали сами, не трогает; к готовой вселенной присоединяет недостающих.
  */
-function gatherFamilies(families: Map<string, Map<string, { item: MediaItem; date?: string }>>, patches: Map<string, (i: MediaItem) => MediaItem>) {
+function gatherFamilies(families: Map<string, Map<string, Member>>, patches: Patches) {
   for (const fam of families.values()) {
     if (fam.size < 2) continue;
     const list = [...fam.values()].sort((a, b) => (a.date ?? '9').localeCompare(b.date ?? '9'));
-    const name = list.find((x) => x.item.universe)?.item.universe ?? universeName(list.map((x) => x.item.title));
-    for (const { item, date } of list) {
+    const screen = list.filter((x) => !isText(x.item));
+    const name = list.find((x) => x.item.universe)?.item.universe ?? universeName((screen.length ? screen : list).map((x) => x.item.title));
+    for (const { item, date, side } of list) {
       const before = patches.get(item.id);
       patches.set(item.id, (cur) => {
         const i = before ? before(cur) : cur;
         if (i.universeOff || (i.universe && i.universe !== name)) return i;
         const universeOrder = i.universeOrder ?? dateOrder(date);
-        return i.universe === name && i.universeOrder === universeOrder ? i : { ...i, universe: name, universeOrder };
+        const universeSide = i.universeSide ?? (side || undefined);
+        return i.universe === name && i.universeOrder === universeOrder && i.universeSide === universeSide ? i : { ...i, universe: name, universeOrder, universeSide };
       });
     }
   }
 }
 
 /** Одной правкой на всё. updatedAt растёт на единицу: сервер примет, а порядок «по обновлению» не собьётся. */
-function applyPatches(transform: Options['transform'], patches: Map<string, (i: MediaItem) => MediaItem>) {
+function applyPatches(transform: Options['transform'], patches: Patches) {
   transform((all) => {
     let changed = false;
     const next = all.map((i) => {
@@ -277,12 +406,12 @@ function applyPatches(transform: Options['transform'], patches: Map<string, (i: 
   });
 }
 
-/** Полная проверка. Если один каталог недоступен, находки второго всё равно вернутся. */
-export async function checkNews(o: Options, previous: NewsItem[]): Promise<CheckResult> {
+/** Полная проверка. Если один каталог недоступен, находки второго и прежние находки первого останутся. */
+export async function checkNews(o: Options, previous: Family[]): Promise<{ families: Family[]; errors: string[] }> {
   const errors: string[] = [];
   let share = [0, 0];
   const report = (k: number) => (v: number) => { share = share.map((x, n) => (n === k ? v : x)); o.onProgress((share[0] + share[1]) / 2); };
-  const guard = async (run: Promise<NewsItem[]>, label: string, mine: (n: NewsItem) => boolean) => {
+  const guard = async (run: Promise<Family[]>, label: string, mine: (f: Family) => boolean) => {
     try {
       return await run;
     } catch (e) {
@@ -292,62 +421,76 @@ export async function checkNews(o: Options, previous: NewsItem[]): Promise<Check
     }
   };
   const [a, b] = await Promise.all([
-    guard(checkTmdb({ ...o, onProgress: report(0) }), 'TMDB', (n) => n.kind !== 'anime'),
-    guard(checkAnime({ ...o, onProgress: report(1) }), 'Shikimori', (n) => n.kind === 'anime'),
+    guard(checkTmdb({ ...o, onProgress: report(0) }), 'TMDB', (f) => f.kind !== 'anime'),
+    guard(checkAnime({ ...o, onProgress: report(1) }), 'Shikimori', (f) => f.kind === 'anime'),
   ]);
-  return { items: [...a, ...b], errors };
+  return { families: [...a, ...b], errors };
 }
 
-/** Что показывать сейчас: без отклонённого и без того, что уже добавили (в том числе с другого устройства). */
-export function visibleNews(news: NewsItem[], items: MediaItem[]): NewsItem[] {
-  if (!news.length) return news;
-  const skip = new Set(items.flatMap((i) => i.newsSkip ?? []));
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const movies = new Set(items.filter((i) => i.category === 'movie').map(tmdbId));
-  const anime = new Set(items.flatMap(shikiIds));
-  return news
-    .filter((n) => {
-      const src = byId.get(n.sourceId);
-      if (!src || skip.has(n.key)) return false;
-      if (n.kind === 'season') return watched(src) && knownSeasons(src, n.seasons ?? []) < (n.seasons?.[n.seasons.length - 1]?.number ?? 0);
-      return n.kind === 'movie' ? !movies.has(n.id) : !anime.has(Number(n.id));
-    })
-    // Сначала то, что уже можно смотреть, свежее выше; потом ближайшие премьеры; без даты в конце
-    .sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.date ?? '').localeCompare(a.date ?? '') : (a.date ?? '').localeCompare(b.date ?? '')));
-}
-const isOut = (n: NewsItem) => (n.release ? n.release !== 'announced' : !!n.date && n.date <= new Date().toISOString().slice(0, 10));
-const rank = (n: NewsItem) => (isOut(n) ? 0 : n.date ? 1 : 2);
+/* ---------- всё связанное с вселенной ---------- */
 
-const dateFmt = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric' });
-export function newsWhen(n: NewsItem): string {
-  const when = n.date ? dateFmt.format(new Date(`${n.date}T12:00:00`)) : '';
-  if (n.release === 'ongoing') return 'Выходит сейчас';
-  if (isOut(n)) return when ? `Вышло ${when}` : 'Уже вышло';
-  return when ? `Выйдет ${when}` : 'Дата выхода неизвестна';
+/** Части вселенной, которых нет в списке: по франшизам Shikimori и сериям TMDB её тайтлов. */
+export async function loadRelated(members: MediaItem[], signal?: AbortSignal): Promise<Part[]> {
+  const out = new Map<string, Part>();
+  const put = (p: Part) => out.set(p.key, p);
+  const franchises = new Set<string>();
+  const known = loadKnown();
+  const lookup = async (type: 'animes' | 'mangas', ids: number[]) => {
+    const unknown = ids.filter((id) => { const k = known[`${type === 'animes' ? 'a' : 'm'}${id}`]; if (k?.f) franchises.add(k.f); return !k; });
+    for (const group of chunks(unknown, 50)) for (const n of await shikimoriQuery(type, { ids: group.join(',') }, signal)) if (n.franchise) franchises.add(n.franchise);
+  };
+  await lookup('animes', members.flatMap(shikiIds));
+  await lookup('mangas', members.map(textId).filter(Boolean));
+  if (franchises.size) {
+    const franchise = [...franchises].join(',');
+    for (const [type, make, extra] of [['animes', animePart, { kind: '!pv,!cm,!music' }], ['mangas', textPart, {}]] as const) {
+      for (let page = 1; page <= 6; page++) {
+        const nodes = await shikimoriQuery(type, { franchise, page, ...extra } as Record<string, string | number>, signal);
+        nodes.map(make).forEach(put);
+        if (nodes.length < 50) break;
+      }
+    }
+  }
+  const collections = new Set<string>();
+  await Promise.all(members.filter((i) => tmdbId(i) && (isShow(i) || i.category === 'movie')).map(async (i) => {
+    const d = await detailOrNull(tmdbId(i) as string, i.category, signal);
+    if (d?.collectionId) collections.add(d.collectionId);
+    if (d && isShow(i)) seasonParts(i, d).forEach(put);
+  }));
+  for (const cid of collections) (await collectionParts(cid, signal)).forEach(put);
+  return [...out.values()].sort(byDate);
 }
 
-/** Добавить новые сезоны в карточку. Просмотренное остаётся просмотренным. */
-export function addSeasons(i: MediaItem, n: NewsItem): MediaItem {
-  const list = n.seasons ?? [];
+/** Из связанного то, чего нет в списке. Список меняется, поэтому считается при отрисовке. */
+export function missingParts(parts: Part[], items: MediaItem[]): (Part & { skipped: boolean })[] {
+  const { stateOf, isSkipped } = indexItems(items);
+  return parts.filter((p) => { const s = stateOf(p); return s === 'none' || (s === 'skip' && isSkipped(p)); }).map((p) => ({ ...p, skipped: isSkipped(p) }));
+}
+
+/* ---------- добавление ---------- */
+
+/** Дописать в карточку сезоны по выбранный включительно. Просмотренное остаётся просмотренным. */
+export function addSeasons(i: MediaItem, p: Part): MediaItem {
+  const list = p.seasons ?? [];
   const known = knownSeasons(i, list);
-  const old = hasSeasons(i) ? (i.seasons as Season[]) : spreadProgress(plannedSeasons(n.id, list.filter((s) => s.number <= known)), i.progress.current, i.status);
-  const next = recalc({ ...i, seasons: [...old, ...plannedSeasons(n.id, list.filter((s) => s.number > known))] });
+  const old = hasSeasons(i) ? (i.seasons as Season[]) : spreadProgress(plannedSeasons(p.id, list.filter((s) => s.number <= known)), i.progress.current, i.status);
+  const next = recalc({ ...i, seasons: [...old, ...plannedSeasons(p.id, list.filter((s) => s.number > known && s.number <= (p.number as number)))] });
   return { ...next, year: i.year, release: i.release, startedAt: i.startedAt, updatedAt: Date.now() };
 }
 
-/** Новая карточка для фильма или аниме. Вселенная берётся у того тайтла, из-за которого предложили. */
-export async function itemFromNews(n: NewsItem, source: MediaItem | undefined): Promise<MediaItem> {
-  const extra = source?.universe ? { universe: source.universe } : {};
-  if (n.kind === 'movie') {
-    const r = await tmdbMovie(n.id);
-    return itemFromResult(r, 'movie', { universe: r.universe, ...extra });
+/** Новая карточка для фильма, аниме, манги или ранобэ. */
+export async function itemFromPart(p: Part, universe?: string): Promise<MediaItem> {
+  if (p.type === 'movie') {
+    const r = await tmdbMovie(p.id);
+    return itemFromResult(r, 'movie', { universe: universe ?? r.universe });
   }
-  const node = n.node as ShikiNode;
+  const node = p.node as ShikiNode;
+  const category: Category = p.type === 'anime' ? 'anime' : p.type === 'manga' ? 'manga' : 'book';
   // Жанры и описание желательны, но не обязательны: без них карточка всё равно полезна
-  const det = await shikimoriDetail('animes', node.id).catch(() => ({ genres: [], description: undefined }));
+  const det = await shikimoriDetail(p.type === 'anime' ? 'animes' : p.type === 'manga' ? 'mangas' : 'ranobe', node.id).catch(() => ({ genres: [], description: undefined }));
   return itemFromResult(
-    { source: 'shikimori', externalId: String(node.id), title: node.title, originalTitle: node.originalTitle, year: node.year, total: node.episodes, release: node.release, posterUrl: node.posterUrl, url: node.url, ...det },
-    'anime',
-    { ...extra, universeOrder: extra.universe ? dateOrder(node.date) : undefined },
+    { source: 'shikimori', externalId: String(node.id), title: node.title, originalTitle: node.originalTitle, year: node.year, total: node.total, release: node.release, posterUrl: node.posterUrl, url: node.url, ...det },
+    category,
+    universe ? { universe, universeOrder: dateOrder(node.date), universeSide: category === 'anime' && isSide(node) ? true : undefined } : {},
   );
 }

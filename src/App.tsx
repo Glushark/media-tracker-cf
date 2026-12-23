@@ -23,6 +23,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [modal, setModal] = useState<ModalState>(null);
   const [theme, setTheme] = useState(loadTheme);
+  const [openUniverse, setOpenUniverse] = useState<{ name: string; at: number } | null>(null);
   const [job, setJob] = useState<EnrichState | null>(null);
   const [jobSource, setJobSource] = useState<'Shikimori' | 'TMDB'>('Shikimori');
   const abortRef = useRef<AbortController | null>(null);
@@ -79,7 +80,7 @@ export default function App() {
       {route === 'dashboard' ? (
         <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
       ) : (
-        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} onOpen={openTitle} />
+        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} news={news} openUniverse={openUniverse} onOpen={openTitle} />
       )}
 
       {modal?.kind === 'title' && (
@@ -88,6 +89,9 @@ export default function App() {
           item={modal.item}
           knownTags={knownTags}
           knownUniverses={knownUniverses}
+          items={items}
+          onOpenItem={openTitle}
+          onOpenUniverse={(name) => { closeModal(); setOpenUniverse({ name, at: Date.now() }); navigate('library'); }}
           onSave={(i) => { save(i); closeModal(); }}
           onDelete={(id) => { remove(id); closeModal(); }}
           onClose={closeModal}

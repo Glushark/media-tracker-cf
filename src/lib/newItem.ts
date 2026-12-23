@@ -9,7 +9,7 @@ export function itemFromResult(r: MetadataResult, category: MediaItem['category'
   const now = Date.now();
   return {
     // У Shikimori id такой же, как при импорте списка: повторный импорт не создаст вторую карточку
-    id: r.source === 'shikimori' ? `shikimori-${category}-${r.externalId}` : newId(),
+    id: r.source === 'shikimori' ? `shikimori-${category === 'book' ? 'ranobe' : category}-${r.externalId}` : newId(),
     title: r.title,
     originalTitle: r.originalTitle,
     category,

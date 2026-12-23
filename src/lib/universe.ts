@@ -3,7 +3,15 @@ import type { MediaItem } from '@/types/media';
 /** Вселенная: тайтлы с одинаковым полем universe, по событиям или по выходу. */
 export interface Universe {
   name: string;
+  /** Все тайтлы: сначала основные по порядку, потом первоисточник, потом связанное */
   items: MediaItem[];
+  /** Что смотрят по порядку, с номерами */
+  main: MediaItem[];
+  /** Манга, ранобэ и книги, по которым снято остальное */
+  sources: MediaItem[];
+  /** Спецвыпуски, мини-серии, документальное */
+  side: MediaItem[];
+  /** Сколько завершено из основных */
   done: number;
   /** Первый по порядку, который ещё не завершён и не брошен */
   next?: MediaItem;
@@ -30,7 +38,18 @@ export function saveUniverseSort(sort: UniverseSort): void {
   try { localStorage.setItem(SORT_KEY, sort); } catch { /* не критично */ }
 }
 
-const stage = (u: Universe) => (!u.next ? 2 : u.items.some((i) => i.status !== 'planned') ? 0 : 1);
+const isText = (i: MediaItem) => i.category === 'manga' || i.category === 'book';
+
+/** Делит вселенную на блоки. Если она целиком из книг, книги и есть основное. */
+export function splitUniverse(list: MediaItem[]): Pick<Universe, 'main' | 'sources' | 'side'> {
+  const screen = list.some((i) => !isText(i));
+  const sources = screen ? list.filter(isText) : [];
+  const rest = screen ? list.filter((i) => !isText(i)) : list;
+  const main = rest.filter((i) => !i.universeSide);
+  return main.length ? { main, sources, side: rest.filter((i) => i.universeSide) } : { main: rest, sources, side: [] };
+}
+
+const stage = (u: Universe) => (!u.next ? 2 : u.main.some((i) => i.status !== 'planned') ? 0 : 1);
 
 export function listUniverses(items: MediaItem[], sort: UniverseSort): Universe[] {
   const map = new Map<string, MediaItem[]>();
@@ -42,15 +61,17 @@ export function listUniverses(items: MediaItem[], sort: UniverseSort): Universe[
   return [...map]
     .map(([name, list]) => {
       const sorted = list.sort(universeCompare(sort));
+      const parts = splitUniverse(sorted);
       return {
         name,
-        items: sorted,
-        done: sorted.filter((i) => i.status === 'completed').length,
-        next: sorted.find((i) => i.status !== 'completed' && i.status !== 'dropped'),
+        items: [...parts.main, ...parts.sources, ...parts.side],
+        ...parts,
+        done: parts.main.filter((i) => i.status === 'completed').length,
+        next: parts.main.find((i) => i.status !== 'completed' && i.status !== 'dropped'),
       };
     })
     // Сначала начатые, потом нетронутые, досмотренные в конце
-    .sort((a, b) => stage(a) - stage(b) || b.items.length - a.items.length || a.name.localeCompare(b.name, 'ru'));
+    .sort((a, b) => stage(a) - stage(b) || b.main.length - a.main.length || a.name.localeCompare(b.name, 'ru'));
 }
 
 /** Название без номера сезона и подзаголовка: «Поднятие уровня в одиночку 2: Восстаньте из тени» → «Поднятие уровня в одиночку». */

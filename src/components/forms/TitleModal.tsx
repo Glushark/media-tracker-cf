@@ -9,6 +9,7 @@ import { plannedSeasons, splitBySeasons, tmdbId } from '@/lib/tmdbEnrich';
 import { tmdbDetail } from '@/providers/tmdb';
 import { ProviderError, resolveResult, searchCatalog, type MetadataResult } from '@/providers';
 import { btnGhost, btnMain, Field, inputCls, Modal } from './Modal';
+import { byStory, splitUniverse } from '@/lib/universe';
 import { GenrePicker } from './GenrePicker';
 import { SeasonsEditor } from './SeasonsEditor';
 import { TagInput } from './TagInput';
@@ -29,6 +30,7 @@ interface Form {
   seasons: Season[];
   universe: string;
   universeOrder: string;
+  universeSide: boolean;
   url: string;
   notes: string;
   description: string;
@@ -40,7 +42,7 @@ interface Form {
 
 const EMPTY: Form = {
   title: '', originalTitle: '', category: 'anime', status: 'planned', release: '', favorite: false, year: '', current: '0', total: '', score: null,
-  genres: [], tags: [], seasons: [], universe: '', universeOrder: '', url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
+  genres: [], tags: [], seasons: [], universe: '', universeOrder: '', universeSide: false, url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
 };
 
 const fromItem = (i: MediaItem): Form => ({
@@ -59,6 +61,7 @@ const fromItem = (i: MediaItem): Form => ({
   seasons: i.seasons ?? [],
   universe: i.universe ?? '',
   universeOrder: i.universeOrder != null ? String(i.universeOrder) : '',
+  universeSide: !!i.universeSide,
   url: i.url ?? '',
   notes: i.notes,
   description: i.description ?? '',
@@ -91,12 +94,15 @@ interface Props {
   knownTags: string[];
   /** Уже заведённые вселенные (для подсказок) */
   knownUniverses: string[];
+  items: MediaItem[];
+  onOpenItem: (item: MediaItem) => void;
+  onOpenUniverse: (name: string) => void;
   onSave: (item: MediaItem) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }
 
-export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, onClose }: Props) {
+export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem, onOpenUniverse, onSave, onDelete, onClose }: Props) {
   const editing = !!item;
   const [f, setF] = useState<Form>(() => (item ? fromItem(item) : EMPTY));
   const [err, setErr] = useState('');
@@ -240,6 +246,9 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
       universe: f.universe.trim() || undefined,
       universeOff: f.universe.trim() ? undefined : item?.universe || item?.universeOff ? true : undefined,
       universeOrder: f.universe.trim() && f.universeOrder !== '' && Number.isFinite(Number(f.universeOrder)) ? Number(f.universeOrder) : undefined,
+      // false хранится нарочно: иначе проверка снова сочтёт спецвыпуск побочным
+      universeSide: f.universe.trim() ? f.universeSide || (item?.universeSide != null ? false : undefined) : undefined,
+      newsSkip: item?.newsSkip,
       url: url || undefined,
       progress: { ...(item?.progress ?? {}), current, total },
       score: f.score,
@@ -254,6 +263,10 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
   }
 
   const openUrl = cleanUrl(f.url);
+  const family = item?.universe ? items.filter((i) => i.universe === item.universe && i.id !== item.id) : [];
+  const { main: screen, sources } = splitUniverse(item?.universe ? [item, ...family].sort(byStory) : []);
+  const sourceLinks = sources.filter((i) => i.id !== item?.id);
+  const isSource = sources.some((i) => i.id === item?.id);
 
   return (
     <Modal
@@ -277,6 +290,18 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
         </>
       }
     >
+      {item?.universe && family.length > 0 && (
+        <div className="flex flex-col items-start gap-1.5 text-[13px]">
+          {!isSource && sourceLinks.map((s) => (
+            <button key={s.id} type="button" onClick={() => onOpenItem(s)} className="max-w-full truncate text-left">
+              <span className="text-muted">Первоисточник: </span><span className="font-semibold text-accent">{s.title}</span><span className="text-muted"> · {CATEGORIES[s.category].short}, {STATUSES[s.status].label.toLowerCase()}</span>
+            </button>
+          ))}
+          <button type="button" onClick={() => onOpenUniverse(item.universe as string)} className="max-w-full truncate text-left">
+            <span className="text-muted">{isSource ? 'Экранизация: ' : 'Вселенная: '}</span><span className="font-semibold text-accent">{item.universe}</span><span className="tnum text-muted"> · тайтлов: {isSource ? screen.length : family.length + 1}</span>
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <Field label="Название" htmlFor="f-title">
@@ -395,6 +420,13 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
         <Field label="Место по событиям" htmlFor="f-universe-order" hint="Число: чем меньше, тем раньше происходит история. У аниме это дата выхода: 6 января 2024 записано как 20240106. Пусто — в конец.">
           <input id="f-universe-order" type="number" step="any" className={`${inputCls} tnum`} value={f.universeOrder} onChange={(e) => set('universeOrder', e.target.value)} />
         </Field>
+      )}
+
+      {f.universe.trim() && f.category !== 'manga' && f.category !== 'book' && (
+        <label className="flex cursor-pointer items-center gap-2 text-[14px]">
+          <input type="checkbox" checked={f.universeSide} onChange={(e) => set('universeSide', e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+          Побочное: показывать в блоке «Связано», без номера
+        </label>
       )}
 
       <Field label="Жанры" htmlFor="f-genres" hint="Только из списка. Темы и пометки добавляйте тегами.">
