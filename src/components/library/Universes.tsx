@@ -23,7 +23,7 @@ function Tile({ u, onOpen }: { u: Universe; onOpen: (name: string) => void }) {
   const pct = Math.round((u.done / total) * 100);
   const covers: MediaItem[] = u.items.slice(0, 3);
   return (
-    <button type="button" onClick={() => onOpen(u.name)} className="neon fade-in flex min-w-0 items-center gap-4 rounded-xl border border-line bg-surface p-3 text-left">
+    <button type="button" onClick={() => onOpen(u.name)} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 110px' }} className="neon fade-in flex min-w-0 items-center gap-4 rounded-xl border border-line bg-surface p-3 text-left">
       <span className="flex shrink-0" aria-hidden="true">
         {covers.map((c, i) => (
           <span key={c.id} className="block w-14 overflow-hidden rounded-lg [&_span]:hidden" style={{ marginLeft: i ? -26 : 0, zIndex: 3 - i }}><Poster item={c} /></span>

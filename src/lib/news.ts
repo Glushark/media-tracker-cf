@@ -3,6 +3,7 @@ import { isAbort, ProviderError } from '@/providers/types';
 import { tmdbCollection, tmdbDetail, tmdbMovie, type TmdbDetail, type TmdbSeason } from '@/providers/tmdb';
 import { shikimoriDetail, shikimoriQuery, type ShikiNode } from '@/providers/shikimori';
 import { itemFromResult } from './newItem';
+import { universeName } from './universe';
 import { hasSeasons, recalc } from './seasons';
 import { plannedSeasons, splitBySeasons, spreadProgress, tmdbId } from './tmdbEnrich';
 
@@ -180,9 +181,11 @@ async function checkAnime({ getItems, transform, signal, onProgress }: Options):
   const all = getItems().filter((i) => i.category === 'anime');
   const have = new Set(all.flatMap(shikiIds));
   const byId = new Map<number, MediaItem>();
-  all.filter((i) => watched(i) || (!hasSeasons(i) && i.release !== 'released')).forEach((i) => shikiIds(i).forEach((id) => byId.set(id, i)));
+  all.forEach((i) => shikiIds(i).forEach((id) => byId.set(id, i)));
   const patches = new Map<string, (i: MediaItem) => MediaItem>();
   const sources = new Map<string, MediaItem>();
+  /** Франшиза → мои тайтлы в ней */
+  const families = new Map<string, Map<string, { item: MediaItem; date?: string }>>();
 
   const idGroups = chunks([...byId.keys()], 50);
   for (const [n, ids] of idGroups.entries()) {
@@ -190,6 +193,13 @@ async function checkAnime({ getItems, transform, signal, onProgress }: Options):
       const i = byId.get(node.id);
       if (!i) continue;
       if (!hasSeasons(i)) patches.set(i.id, (cur) => refreshAnime(cur, node));
+      if (node.franchise) {
+        const fam = families.get(node.franchise) ?? new Map<string, { item: MediaItem; date?: string }>();
+        const prev = fam.get(i.id);
+        // У карточки с сезонами дата первого из них
+        if (!prev || (node.date ?? '9') < (prev.date ?? '9')) fam.set(i.id, { item: i, date: node.date });
+        families.set(node.franchise, fam);
+      }
       if (watched(i) && node.franchise) {
         const prev = sources.get(node.franchise);
         if (!prev || i.updatedAt > prev.updatedAt) sources.set(node.franchise, i);
@@ -198,6 +208,8 @@ async function checkAnime({ getItems, transform, signal, onProgress }: Options):
     onProgress(((n + 1) / idGroups.length) * 0.4);
     await sleep(SHIKI_PAUSE, signal);
   }
+
+  gatherFamilies(families, patches);
 
   // Анонсы и онгоинги всегда, а вышедшее только за последний год: иначе список превратится в архив
   const now = new Date();
@@ -225,6 +237,30 @@ async function checkAnime({ getItems, transform, signal, onProgress }: Options):
   }
   applyPatches(transform, patches);
   return [...out.values()];
+}
+
+/** Дата выхода числом: 2024-01-06 → 20240106. По ней аниме встают в порядок просмотра. */
+export const dateOrder = (date?: string) => (date ? Number(date.replace(/-/g, '')) || undefined : undefined);
+
+/**
+ * Собирает аниме одной франшизы во вселенную, если их в списке хотя бы два.
+ * То, что вы уже собрали или убрали сами, не трогает; к готовой вселенной присоединяет недостающих.
+ */
+function gatherFamilies(families: Map<string, Map<string, { item: MediaItem; date?: string }>>, patches: Map<string, (i: MediaItem) => MediaItem>) {
+  for (const fam of families.values()) {
+    if (fam.size < 2) continue;
+    const list = [...fam.values()].sort((a, b) => (a.date ?? '9').localeCompare(b.date ?? '9'));
+    const name = list.find((x) => x.item.universe)?.item.universe ?? universeName(list.map((x) => x.item.title));
+    for (const { item, date } of list) {
+      const before = patches.get(item.id);
+      patches.set(item.id, (cur) => {
+        const i = before ? before(cur) : cur;
+        if (i.universeOff || (i.universe && i.universe !== name)) return i;
+        const universeOrder = i.universeOrder ?? dateOrder(date);
+        return i.universe === name && i.universeOrder === universeOrder ? i : { ...i, universe: name, universeOrder };
+      });
+    }
+  }
 }
 
 /** Одной правкой на всё. updatedAt растёт на единицу: сервер примет, а порядок «по обновлению» не собьётся. */
@@ -312,6 +348,6 @@ export async function itemFromNews(n: NewsItem, source: MediaItem | undefined): 
   return itemFromResult(
     { source: 'shikimori', externalId: String(node.id), title: node.title, originalTitle: node.originalTitle, year: node.year, total: node.episodes, release: node.release, posterUrl: node.posterUrl, url: node.url, ...det },
     'anime',
-    extra,
+    { ...extra, universeOrder: extra.universe ? dateOrder(node.date) : undefined },
   );
 }

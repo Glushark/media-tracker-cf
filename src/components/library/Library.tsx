@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, CheckSquare, LayoutGrid, List, Orbit, Search, Trash2, X } from 'lucide-react';
-import type { Release, MediaItem, SortKey } from '@/types/media';
+import type { Category, Release, MediaItem, SortKey } from '@/types/media';
 import { useFilters } from '@/hooks/useFilters';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, SORTS, STATUSES, STATUS_KEYS } from '@/lib/constants';
 import { listUniverses, readUniverseSort, saveUniverseSort, type UniverseSort } from '@/lib/universe';
@@ -42,6 +42,8 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
   const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items, universeSort);
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [byUniverse, setByUniverse] = useState(false);
+  /** Категория для плиток вселенных: показываем те, где есть такие тайтлы */
+  const [tileCat, setTileCat] = useState<Category | 'all'>('all');
   const [universeName, setUniverseName] = useState('');
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -85,8 +87,9 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
   const tiles = byUniverse && filters.universe === 'all' && !selectMode;
   const tileList = useMemo(() => {
     const q = filters.q.trim().toLowerCase();
-    return q ? universes.filter((u) => u.name.toLowerCase().includes(q) || u.items.some((i) => i.title.toLowerCase().includes(q))) : universes;
-  }, [universes, filters.q]);
+    const list = tileCat === 'all' ? universes : universes.filter((u) => u.items.some((i) => i.category === tileCat));
+    return q ? list.filter((u) => u.name.toLowerCase().includes(q) || u.items.some((i) => i.title.toLowerCase().includes(q))) : list;
+  }, [universes, filters.q, tileCat]);
   // Фильтр из чипов относится к тайтлам, поэтому с плиток вселенных он возвращает к списку
   const pick: typeof set = (key, value) => { if (tiles) setByUniverse(false); set(key, value); };
   const applyUniverse = (name: string) => {
@@ -146,11 +149,11 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
 
       <div className="flex flex-col gap-2">
         <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
-          <Chip active={filters.category === 'all'} onClick={() => pick('category', 'all')}>Все</Chip>
-          {CATEGORY_KEYS.map((k) => <Chip key={k} active={filters.category === k} onClick={() => pick('category', k)}>{CATEGORIES[k].label}</Chip>)}
+          <Chip active={(tiles ? tileCat : filters.category) === 'all'} onClick={() => (tiles ? setTileCat('all') : set('category', 'all'))}>Все</Chip>
+          {CATEGORY_KEYS.map((k) => <Chip key={k} active={(tiles ? tileCat : filters.category) === k} onClick={() => (tiles ? setTileCat(k) : set('category', k))}>{CATEGORIES[k].label}</Chip>)}
         </div>
         <div className="noscroll -mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
-          <Chip active={byUniverse} onClick={() => { setByUniverse((v) => !v); set('universe', 'all'); }}><span className="inline-flex items-center gap-1.5"><Orbit size={14} />Вселенные</span></Chip>
+          <Chip active={byUniverse} onClick={() => { setByUniverse((v) => !v); setTileCat(filters.category); set('category', 'all'); set('universe', 'all'); }}><span className="inline-flex items-center gap-1.5"><Orbit size={14} />Вселенные</span></Chip>
           <Chip active={filters.favorite} onClick={() => pick('favorite', !filters.favorite)}>♥ Избранное</Chip>
           <Chip active={filters.status === 'all'} onClick={() => pick('status', 'all')}>Все</Chip>
           {STATUS_KEYS.map((k) => <Chip key={k} active={filters.status === k} onClick={() => pick('status', k)}>{STATUSES[k].label}</Chip>)}
@@ -232,7 +235,7 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
       )}
 
       {tiles ? (
-        <Universes list={tileList} onOpen={(name) => { set('q', ''); set('universe', name); }} />
+        <Universes list={tileList} onOpen={(name) => { set('q', ''); set('category', 'all'); set('universe', name); }} />
       ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line p-10 text-center text-muted">
           {items.length === 0 ? 'Библиотека пуста. Нажмите «Добавить» или импортируйте данные.' : 'Ничего не найдено. Измените запрос или сбросьте фильтры.'}

@@ -238,6 +238,7 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
       genres: f.genres,
       tags: f.tags,
       universe: f.universe.trim() || undefined,
+      universeOff: f.universe.trim() ? undefined : item?.universe || item?.universeOff ? true : undefined,
       universeOrder: f.universe.trim() && f.universeOrder !== '' && Number.isFinite(Number(f.universeOrder)) ? Number(f.universeOrder) : undefined,
       url: url || undefined,
       progress: { ...(item?.progress ?? {}), current, total },
@@ -391,7 +392,7 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
       </Field>
 
       {f.universe.trim() && (
-        <Field label="Место по событиям" htmlFor="f-universe-order" hint="Число: чем меньше, тем раньше происходит история. Между 20 и 30 можно поставить 25. Пусто — в конец.">
+        <Field label="Место по событиям" htmlFor="f-universe-order" hint="Число: чем меньше, тем раньше происходит история. У аниме это дата выхода: 6 января 2024 записано как 20240106. Пусто — в конец.">
           <input id="f-universe-order" type="number" step="any" className={`${inputCls} tnum`} value={f.universeOrder} onChange={(e) => set('universeOrder', e.target.value)} />
         </Field>
       )}

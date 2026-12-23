@@ -67,7 +67,7 @@ export default function App() {
   const setUniverse = useCallback(
     (ids: string[], name: string) => {
       const set = new Set(ids);
-      transform((all) => all.map((i) => (set.has(i.id) ? { ...i, universe: name.trim() || undefined, universeOrder: i.universe === name.trim() ? i.universeOrder : undefined, updatedAt: i.updatedAt + 1 } : i)));
+      transform((all) => all.map((i) => (set.has(i.id) ? { ...i, universe: name.trim() || undefined, universeOff: name.trim() ? undefined : true, universeOrder: i.universe === name.trim() ? i.universeOrder : undefined, updatedAt: i.updatedAt + 1 } : i)));
     },
     [transform],
   );
