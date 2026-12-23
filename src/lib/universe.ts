@@ -1,6 +1,6 @@
 import type { MediaItem } from '@/types/media';
 
-/** Вселенная: тайтлы с одинаковым полем universe, в порядке выхода. */
+/** Вселенная: тайтлы с одинаковым полем universe, по событиям или по выходу. */
 export interface Universe {
   name: string;
   items: MediaItem[];
@@ -13,7 +13,24 @@ export interface Universe {
 export const byRelease = (a: MediaItem, b: MediaItem) =>
   (a.year ?? 9999) - (b.year ?? 9999) || a.title.localeCompare(b.title, 'ru', { numeric: true });
 
-export function listUniverses(items: MediaItem[]): Universe[] {
+/** Порядок внутри вселенной: story — по событиям истории, release — по выходу. */
+export type UniverseSort = 'story' | 'release';
+
+/** По событиям. Без места в хронологии (антологии, спецвыпуски) в конец, по году выхода. */
+export const byStory = (a: MediaItem, b: MediaItem) =>
+  (a.universeOrder ?? Infinity) === (b.universeOrder ?? Infinity) ? byRelease(a, b) : (a.universeOrder ?? Infinity) - (b.universeOrder ?? Infinity);
+
+export const universeCompare = (sort: UniverseSort) => (sort === 'story' ? byStory : byRelease);
+
+const SORT_KEY = 'mediatracker.universeSort';
+export function readUniverseSort(): UniverseSort {
+  try { return localStorage.getItem(SORT_KEY) === 'release' ? 'release' : 'story'; } catch { return 'story'; }
+}
+export function saveUniverseSort(sort: UniverseSort): void {
+  try { localStorage.setItem(SORT_KEY, sort); } catch { /* не критично */ }
+}
+
+export function listUniverses(items: MediaItem[], sort: UniverseSort): Universe[] {
   const map = new Map<string, MediaItem[]>();
   for (const i of items) {
     if (!i.universe) continue;
@@ -22,7 +39,7 @@ export function listUniverses(items: MediaItem[]): Universe[] {
   }
   return [...map]
     .map(([name, list]) => {
-      const sorted = list.sort(byRelease);
+      const sorted = list.sort(universeCompare(sort));
       return {
         name,
         items: sorted,

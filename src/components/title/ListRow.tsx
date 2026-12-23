@@ -14,7 +14,7 @@ import { StepButtons } from './StepButtons';
 export const LIST_COLS =
   'grid-cols-[1fr_auto] md:grid-cols-[minmax(0,2.2fr)_110px_130px_minmax(130px,1.2fr)_60px_230px]';
 
-function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onToggle }: TitleViewProps) {
+function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onToggle, place }: TitleViewProps) {
   const cat = CATEGORIES[item.category];
   const finished = item.status === 'completed' || item.status === 'dropped';
   const when = finished ? finishedWhen(item) : null;
@@ -31,6 +31,7 @@ function ListRowImpl({ item, onStep, onBegin, onOpen, selectable, selected, onTo
     >
       <div className="flex min-w-0 items-center gap-3">
         {selectable && <Checkbox checked={!!selected} />}
+        {place != null && <span className="tnum grid h-7 min-w-7 shrink-0 place-items-center rounded-md bg-accent px-1.5 text-[14px] font-bold text-accentfg">{place}</span>}
         <div className="min-w-0">
           <div className="truncate font-semibold">{item.favorite && <span aria-label="Избранное" className="mr-1" style={{ color: 'var(--s-dropped)' }}>♥</span>}{item.title}</div>
           <div className="truncate text-[12px] text-muted">{meta}</div>

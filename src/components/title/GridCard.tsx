@@ -21,6 +21,8 @@ export interface TitleViewProps {
   selectable?: boolean;
   selected?: boolean;
   onToggle?: (id: string) => void;
+  /** Номер в порядке просмотра (внутри вселенной) */
+  place?: number;
 }
 
 export const openOnKey = (act: () => void) => (e: KeyboardEvent) => {
@@ -41,7 +43,7 @@ export function Checkbox({ checked }: { checked: boolean }) {
   );
 }
 
-function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, selected, onToggle }: TitleViewProps) {
+function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, selected, onToggle, place }: TitleViewProps) {
   const p = percent(item);
   const finished = item.status === 'completed' || item.status === 'dropped';
   const act = () => (selectable ? onToggle?.(item.id) : onOpen(item));
@@ -55,7 +57,7 @@ function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, s
       onKeyDown={openOnKey(act)}
       className={`poster-card neon fade-in flex cursor-pointer flex-col gap-2 rounded-xl border bg-surface p-2 ${selected ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
     >
-      <Poster item={item}>
+      <Poster item={item} place={place}>
         <div className="absolute inset-x-0 bottom-0"><ProgressBar item={item} h={4} /></div>
         <div className="on-poster absolute right-2 top-2"><ReleaseTag release={item.release} /></div>
         {item.score != null && !selectable && (

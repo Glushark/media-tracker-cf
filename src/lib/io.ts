@@ -131,6 +131,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       url: /^https?:\/\//i.test(url) ? url : undefined,
       seasons,
       universe: str(r.universe).trim() || undefined,
+      universeOrder: numOrNull(r.universeOrder) ?? undefined,
       progress: {
         current: Math.max(0, numOrNull(p.current) ?? 0),
         total: numOrNull(p.total) == null ? null : Math.max(0, numOrNull(p.total) as number),

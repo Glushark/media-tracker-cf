@@ -3,7 +3,7 @@ import { ArrowLeft, CheckSquare, LayoutGrid, List, Orbit, Search, Trash2, X } fr
 import type { Release, MediaItem, SortKey } from '@/types/media';
 import { useFilters } from '@/hooks/useFilters';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, SORTS, STATUSES, STATUS_KEYS } from '@/lib/constants';
-import { listUniverses } from '@/lib/universe';
+import { listUniverses, readUniverseSort, saveUniverseSort, type UniverseSort } from '@/lib/universe';
 import { Universes } from './Universes';
 import { GridCard } from '../title/GridCard';
 import { LIST_COLS, ListRow } from '../title/ListRow';
@@ -38,7 +38,8 @@ interface Props {
 }
 
 export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany, onUniverse }: Props) {
-  const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items);
+  const [universeSort, setUniverseSort] = useState<UniverseSort>(readUniverseSort);
+  const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items, universeSort);
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [byUniverse, setByUniverse] = useState(false);
   const [universeName, setUniverseName] = useState('');
@@ -74,7 +75,12 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
     io.observe(el);
     return () => io.disconnect();
   }, [hasMore, limit, view]);
-  const universes = useMemo(() => listUniverses(items), [items]);
+  const universes = useMemo(() => listUniverses(items, universeSort), [items, universeSort]);
+  // Номер по порядку считается по всей вселенной, поэтому фильтры и поиск его не сбивают
+  const places = useMemo(() => {
+    const u = universes.find((x) => x.name === filters.universe);
+    return u ? new Map(u.items.map((i, n) => [i.id, n + 1])) : null;
+  }, [universes, filters.universe]);
   // Плитки вселенных показываем, пока не выбрана одна из них и не идёт отбор тайтлов
   const tiles = byUniverse && filters.universe === 'all' && !selectMode;
   const tileList = useMemo(() => {
@@ -151,10 +157,24 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         </div>
       </div>
 
-      {filters.universe !== 'all' && (
-        <div className="flex items-center gap-3">
+      {(tiles || filters.universe !== 'all') && (
+        <div className="flex flex-wrap items-center gap-3">
+          {filters.universe !== 'all' && (<>
           <button onClick={() => set('universe', 'all')} className="neon neon-sm btn-white press inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"><ArrowLeft size={15} />Назад</button>
           <h2 className="min-w-0 truncate font-display text-[18px]">{filters.universe}</h2>
+          </>)}
+          <div className="glass-sm flex gap-1 rounded-lg border p-1 sm:ml-auto" role="group" aria-label="Порядок во вселенной">
+            {([['story', 'По событиям'], ['release', 'По выходу']] as const).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => { setUniverseSort(k); saveUniverseSort(k); set('sort', 'updated'); }}
+                aria-pressed={universeSort === k}
+                className={`neon neon-sm press h-8 whitespace-nowrap rounded-md border px-3 text-[13px] font-semibold ${universeSort === k ? 'neon-on' : 'text-muted'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -219,14 +239,14 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         </div>
       ) : view === 'grid' ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          {visible.map((i) => <GridCard key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
+          {visible.map((i) => <GridCard key={i.id} item={i} place={places?.get(i.id)} selected={selected.has(i.id)} {...cardProps} />)}
         </div>
       ) : (
         <div className="glass overflow-hidden rounded-xl border">
           <div className={`hidden gap-3 border-b border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid ${LIST_COLS}`}>
             <div>Название</div><div>Тип</div><div>Статус</div><div>Прогресс</div><div>Оценка</div><div />
           </div>
-          {visible.map((i) => <ListRow key={i.id} item={i} selected={selected.has(i.id)} {...cardProps} />)}
+          {visible.map((i) => <ListRow key={i.id} item={i} place={places?.get(i.id)} selected={selected.has(i.id)} {...cardProps} />)}
         </div>
       )}
       {hasMore && !tiles && <div ref={sentinel} className="h-10" aria-hidden="true" />}

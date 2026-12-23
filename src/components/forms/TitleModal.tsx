@@ -28,6 +28,7 @@ interface Form {
   tags: string[];
   seasons: Season[];
   universe: string;
+  universeOrder: string;
   url: string;
   notes: string;
   description: string;
@@ -39,7 +40,7 @@ interface Form {
 
 const EMPTY: Form = {
   title: '', originalTitle: '', category: 'anime', status: 'planned', release: '', favorite: false, year: '', current: '0', total: '', score: null,
-  genres: [], tags: [], seasons: [], universe: '', url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
+  genres: [], tags: [], seasons: [], universe: '', universeOrder: '', url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
 };
 
 const fromItem = (i: MediaItem): Form => ({
@@ -57,6 +58,7 @@ const fromItem = (i: MediaItem): Form => ({
   tags: i.tags,
   seasons: i.seasons ?? [],
   universe: i.universe ?? '',
+  universeOrder: i.universeOrder != null ? String(i.universeOrder) : '',
   url: i.url ?? '',
   notes: i.notes,
   description: i.description ?? '',
@@ -236,6 +238,7 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
       genres: f.genres,
       tags: f.tags,
       universe: f.universe.trim() || undefined,
+      universeOrder: f.universe.trim() && f.universeOrder !== '' && Number.isFinite(Number(f.universeOrder)) ? Number(f.universeOrder) : undefined,
       url: url || undefined,
       progress: { ...(item?.progress ?? {}), current, total },
       score: f.score,
@@ -386,6 +389,12 @@ export function TitleModal({ item, knownTags, knownUniverses, onSave, onDelete, 
         <input id="f-universe" list="known-universes" className={inputCls} value={f.universe} onChange={(e) => set('universe', e.target.value)} />
         <datalist id="known-universes">{knownUniverses.map((u) => <option key={u} value={u} />)}</datalist>
       </Field>
+
+      {f.universe.trim() && (
+        <Field label="Место по событиям" htmlFor="f-universe-order" hint="Число: чем меньше, тем раньше происходит история. Между 20 и 30 можно поставить 25. Пусто — в конец.">
+          <input id="f-universe-order" type="number" step="any" className={`${inputCls} tnum`} value={f.universeOrder} onChange={(e) => set('universeOrder', e.target.value)} />
+        </Field>
+      )}
 
       <Field label="Жанры" htmlFor="f-genres" hint="Только из списка. Темы и пометки добавляйте тегами.">
         <GenrePicker value={f.genres} onChange={(v) => set('genres', v)} />
