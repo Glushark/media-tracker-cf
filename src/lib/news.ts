@@ -1,9 +1,9 @@
-import type { Category, MediaItem, Release, Season } from '@/types/media';
+import type { Category, MediaItem, Release, Season, Status } from '@/types/media';
 import { isAbort, ProviderError } from '@/providers/types';
 import { tmdbCollection, tmdbDetail, tmdbMovie, type TmdbDetail, type TmdbSeason } from '@/providers/tmdb';
 import { shikimoriDetail, shikimoriQuery, type ShikiNode } from '@/providers/shikimori';
 import { itemFromResult } from './newItem';
-import { universeName } from './universe';
+import { byStory, universeName } from './universe';
 import { hasSeasons, recalc } from './seasons';
 import { plannedSeasons, splitBySeasons, spreadProgress, tmdbId } from './tmdbEnrich';
 
@@ -180,6 +180,34 @@ export function visibleNews(state: NewsState, items: MediaItem[]): NewsItem[] {
   }
   // Сначала то, что уже можно смотреть, свежее выше; потом ближайшие премьеры; без даты в конце
   return out.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? (b.date ?? '').localeCompare(a.date ?? '') : (a.date ?? '').localeCompare(b.date ?? '')));
+}
+
+/** Строка франшизы: часть из каталога или карточка из той же вселенной. */
+export interface FamilyRow { key: string; title: string; kind: string; part?: Part; year?: number | null; status?: Status; skipped: boolean; score: number | null; scoreKey: string; text: boolean }
+
+const KIND: Record<string, string> = { tv: 'Сериал', movie: 'Фильм', ona: 'ONA', ova: 'OVA', tv_special: 'Спецвыпуск', special: 'Спецвыпуск', anime: 'Аниме', season: 'Сезон', manga: 'Манга', ranobe: 'Ранобэ', series: 'Сериал', drama: 'Дорама', book: 'Книга' };
+
+/** Вся франшиза новинки с вашими статусами: сначала части по порядку выхода, потом остальное из той же вселенной. */
+export function familyRows(state: NewsState, items: MediaItem[], n: NewsItem): FamilyRow[] {
+  const family = state.families.find((f) => f.parts.some((p) => p.key === n.key));
+  if (!family) return [];
+  const { find, stateOf, isSkipped } = indexItems(items);
+  const used = new Set<string>();
+  const rows = family.parts.map((p): FamilyRow => {
+    const known = stateOf(p);
+    const i = known === 'none' || known === 'skip' ? undefined : find(p);
+    if (i) used.add(i.id);
+    const s = i && (p.type === 'season' ? i.seasons?.find((x, k) => seasonNumber(x, k) === p.number)
+      : hasSeasons(i) ? i.seasons?.find((x) => shikiIds({ ...i, id: x.id, external: x.external, seasons: undefined })[0] === Number(p.id)) : undefined);
+    const own = s?.score ?? null;
+    return {
+      key: p.key, title: p.title, kind: KIND[p.node?.kind ?? ''] ?? KIND[p.type], part: p, status: i && (s?.status ?? i.status), skipped: isSkipped(p),
+      score: own ?? i?.score ?? null, scoreKey: own != null ? p.key : i?.id ?? p.key, text: false,
+    };
+  });
+  const universe = items.find((i) => i.id === n.sourceId)?.universe;
+  const rest = universe ? items.filter((i) => i.universe === universe && !used.has(i.id) && i.id !== n.itemId) : [];
+  return [...rows, ...rest.sort(byStory).map((i): FamilyRow => ({ key: i.id, title: i.title, kind: KIND[i.category], year: i.year, status: i.status, skipped: false, score: i.score, scoreKey: i.id, text: isText(i) }))];
 }
 const isOut = (n: Part) => (n.release ? n.release !== 'announced' : !!n.date && n.date <= today());
 const rank = (n: Part) => (isOut(n) ? 0 : n.date ? 1 : 2);

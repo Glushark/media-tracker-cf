@@ -74,6 +74,38 @@ export function listUniverses(items: MediaItem[], sort: UniverseSort): Universe[
     .sort((a, b) => stage(a) - stage(b) || b.main.length - a.main.length || a.name.localeCompare(b.name, 'ru'));
 }
 
+/** Внутри вселенной её название и так в заголовке: на узкой карточке важнее то, чем части отличаются. Полное видно при наведении и в карточке. */
+export function shortTitle(title: string, universe?: string): string {
+  if (!universe || !title.toLowerCase().startsWith(universe.toLowerCase()) || /^[\p{L}\p{N}]/u.test(title.slice(universe.length))) return title;
+  const tail = title.slice(universe.length).replace(/^[\s:.,–—-]+/, '');
+  return tail.length >= 6 ? tail[0].toUpperCase() + tail.slice(1) : title;
+}
+
+interface Missing { key: string; date?: string; itemId?: string }
+
+/** Недостающие части на свои места: сезон после своего сериала, остальное по дате выхода. Где порядок задан вручную, даты с ним не сравнить: такие встают в конец. */
+export function mergeMissing<P extends Missing>(own: MediaItem[], missing: P[], sort: UniverseSort | null): (MediaItem | P)[] {
+  const out: (MediaItem | P)[] = [...own];
+  const manual = sort === 'story' && own.some((i) => i.universeOrder != null && i.universeOrder < 1e7);
+  const when = (x: MediaItem | P) => ('key' in x ? Number(x.date?.replace(/-/g, '')) || Infinity
+    : sort === 'story' ? x.universeOrder ?? Infinity
+    // У карточки известен только год: считаем, что она вышла раньше недостающих того же года
+    : x.year ? x.year * 1e4 : Infinity);
+  for (const p of missing) {
+    let at = -1;
+    const home = p.itemId ? out.findIndex((x) => 'id' in x && !('key' in x) && x.id === p.itemId) : -1;
+    if (home >= 0) {
+      at = home + 1;
+      for (let x = out[at]; x && 'key' in x && x.itemId === p.itemId; x = out[++at]);
+    } else if (sort && !manual && p.date) {
+      const d = when(p);
+      at = out.findIndex((x) => when(x) > d);
+    }
+    if (at < 0) out.push(p); else out.splice(at, 0, p);
+  }
+  return out;
+}
+
 /** Название без номера сезона и подзаголовка: «Поднятие уровня в одиночку 2: Восстаньте из тени» → «Поднятие уровня в одиночку». */
 export function baseTitle(title: string): string {
   let t = title.trim();

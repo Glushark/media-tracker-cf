@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types/media';
-import { addSeasons, checkNews, itemFromPart, loadNews, NEWS_EVERY, saveNews, visibleNews, type Part } from '@/lib/news';
+import { addSeasons, checkNews, familyRows, itemFromPart, loadNews, NEWS_EVERY, saveNews, visibleNews, type NewsItem, type Part } from '@/lib/news';
 
 interface Deps {
   items: MediaItem[];
@@ -51,6 +51,8 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
 
   const news = useMemo(() => visibleNews(state, items), [state, items]);
 
+  const family = useCallback((n: NewsItem) => familyRows(state, items, n), [state, items]);
+
   /** Добавить в планы. universe — куда положить; если не задана, берётся у карточки-повода. */
   const accept = useCallback(async (p: Part, sourceId?: string, universe?: string) => {
     setBusy((b) => new Set(b).add(p.key));
@@ -73,6 +75,6 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
     transform((all) => all.map((i) => (i.id === holderId ? { ...i, newsSkip: [...new Set([...(i.newsSkip ?? []), p.key])], updatedAt: i.updatedAt + 1 } : i)));
   }, [transform]);
 
-  return { news, checkedAt: state.checkedAt, progress, error, busy, check, accept, skip };
+  return { news, checkedAt: state.checkedAt, progress, error, busy, check, accept, skip, family };
 }
 export type NewsApi = ReturnType<typeof useNews>;

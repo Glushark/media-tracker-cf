@@ -425,7 +425,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
       {f.universe.trim() && f.category !== 'manga' && f.category !== 'book' && (
         <label className="flex cursor-pointer items-center gap-2 text-[14px]">
           <input type="checkbox" checked={f.universeSide} onChange={(e) => set('universeSide', e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-          Побочное: показывать в блоке «Связано», без номера
+          Дополнительно: показывать отдельным блоком, без номера
         </label>
       )}
 
