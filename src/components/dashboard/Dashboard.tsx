@@ -4,6 +4,8 @@ import type { Category, MediaItem } from '@/types/media';
 import { CATEGORIES, CATEGORY_KEYS, STATUSES, STATUS_KEYS } from '@/lib/constants';
 import { fmtHours, progressText } from '@/lib/progress';
 import { computeStats } from '@/lib/stats';
+import type { NewsApi } from '@/hooks/useNews';
+import { News } from './News';
 import { ActionLink } from '../title/ActionLink';
 import { Poster } from '../title/Poster';
 import { ProgressBar } from '../title/ProgressBar';
@@ -84,12 +86,13 @@ function CategoryBlock({ cat, items, active, onPick }: { cat: Category; items: M
 
 interface Props {
   items: MediaItem[];
+  news: NewsApi;
   onStep: (id: string, dir: 1 | -1) => void;
   onBegin: (id: string) => void;
   onOpenLibrary: () => void;
 }
 
-export function Dashboard({ items, onStep, onBegin, onOpenLibrary }: Props) {
+export function Dashboard({ items, news, onStep, onBegin, onOpenLibrary }: Props) {
   const [tab, setTabState] = useState<Tab>(loadTab);
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -125,6 +128,8 @@ export function Dashboard({ items, onStep, onBegin, onOpenLibrary }: Props) {
         <Stat label="Средний балл" value={st.average ? st.average.toFixed(2) : '—'} sub={`по ${st.scored} оценкам`} icon={<Star size={14} />} />
         <Stat label="Потрачено" value={fmtHours(st.minutes)} sub="оценка по длительности" icon={<Clock size={14} />} />
       </div>
+
+      <News api={news} items={items} tab={tab} />
 
       <section>
         <div className="mb-3 flex items-baseline justify-between">

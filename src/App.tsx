@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types/media';
 import { useTitles } from '@/hooks/useTitles';
 import { enrichShikimori, type EnrichState } from '@/lib/enrich';
+import { useNews } from '@/hooks/useNews';
 import { enrichTmdb } from '@/lib/tmdbEnrich';
 import { Shell, type Route } from '@/components/layout/Shell';
 import { EnrichBanner } from '@/components/layout/EnrichBanner';
@@ -18,6 +19,7 @@ const routeFromHash = (): Route => (window.location.hash === '#library' ? 'libra
 
 export default function App() {
   const { items, ready, getItems, step, begin, favorite, save, remove, removeMany, transform, replaceAll } = useTitles();
+  const news = useNews({ items, ready, getItems, transform, save });
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [modal, setModal] = useState<ModalState>(null);
   const [theme, setTheme] = useState(loadTheme);
@@ -73,9 +75,9 @@ export default function App() {
   if (!ready) return null;
 
   return (
-    <Shell route={route} onNavigate={navigate} onAdd={() => setModal({ kind: 'title' })} onData={() => setModal({ kind: 'data' })} onTheme={() => setModal({ kind: 'theme' })}>
+    <Shell route={route} newsCount={news.news.length} onNavigate={navigate} onAdd={() => setModal({ kind: 'title' })} onData={() => setModal({ kind: 'data' })} onTheme={() => setModal({ kind: 'theme' })}>
       {route === 'dashboard' ? (
-        <Dashboard items={items} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
+        <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
       ) : (
         <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} onOpen={openTitle} />
       )}

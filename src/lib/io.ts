@@ -132,6 +132,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       seasons,
       universe: str(r.universe).trim() || undefined,
       universeOrder: numOrNull(r.universeOrder) ?? undefined,
+      newsSkip: Array.isArray(r.newsSkip) ? r.newsSkip.map(String) : undefined,
       progress: {
         current: Math.max(0, numOrNull(p.current) ?? 0),
         total: numOrNull(p.total) == null ? null : Math.max(0, numOrNull(p.total) as number),

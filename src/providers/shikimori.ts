@@ -116,6 +116,46 @@ export async function shikimoriBatch(kind: ShikiKind, ids: number[], signal?: Ab
   );
 }
 
+/** Тайтл из GraphQL Shikimori: в отличие от обычного API, он знает франшизу и отвечает сразу по многим. */
+export interface ShikiNode {
+  id: number;
+  title: string;
+  originalTitle: string;
+  franchise?: string;
+  year: number | null;
+  date?: string;
+  episodes: number | null;
+  release?: Release;
+  posterUrl?: string;
+  url?: string;
+}
+interface RawNode {
+  id: string; name: string; russian?: string | null; franchise?: string | null; status?: string | null; episodes?: number | null; url?: string | null;
+  airedOn?: { date?: string | null; year?: number | null } | null; poster?: { mainUrl?: string | null } | null;
+}
+
+/** До 50 тайтлов по условиям (ids, franchise, status, kind, season, page). Значения только из каталога, не из ввода. */
+export async function shikimoriQuery(args: Record<string, string | number>, signal?: AbortSignal): Promise<ShikiNode[]> {
+  const list = Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
+  const query = `{ animes(${list}, limit: 50, censored: false) { id name russian franchise status episodes url airedOn { date year } poster { mainUrl } } }`;
+  const res = await fetch('/shiki/api/graphql', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ query }) });
+  if (!res.ok) throw new ProviderError(res.status === 429 ? 'Shikimori просит подождать.' : `Shikimori ответил ошибкой ${res.status}.`, res.status);
+  const json = (await res.json()) as { data?: { animes?: RawNode[] }; errors?: { message?: string }[] };
+  if (!json.data?.animes) throw new ProviderError(json.errors?.[0]?.message ?? 'Shikimori ответил непонятно.');
+  return json.data.animes.map((n) => ({
+    id: Number(n.id),
+    title: n.russian || n.name,
+    originalTitle: n.name,
+    franchise: n.franchise ?? undefined,
+    year: n.airedOn?.year ?? null,
+    date: n.airedOn?.date ?? undefined,
+    episodes: n.episodes || null,
+    release: releaseOf(n.status),
+    posterUrl: n.poster?.mainUrl ?? undefined,
+    url: n.url ?? undefined,
+  }));
+}
+
 export interface FranchiseNode { id: number; kind: string; year: number | null; date: number; name: string }
 export interface Franchise { nodes: FranchiseNode[]; links: { from: number; to: number; relation: string }[] }
 

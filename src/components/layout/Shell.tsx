@@ -10,6 +10,8 @@ const NAV: { key: Route; label: string; Icon: LucideIcon }[] = [
 
 interface Props {
   route: Route;
+  /** Сколько новинок ждёт решения: число у «Дашборда» */
+  newsCount: number;
   onNavigate: (r: Route) => void;
   onAdd: () => void;
   onData: () => void;
@@ -17,8 +19,12 @@ interface Props {
   children: ReactNode;
 }
 
+const NewsBadge = ({ n }: { n: number }) => (
+  <span aria-label={`Новинок: ${n}`} className="tnum inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-accentfg">{n > 99 ? '99+' : n}</span>
+);
+
 /** Сайдбар на десктопе, нижняя навигация на телефоне. */
-export function Shell({ route, onNavigate, onAdd, onData, onTheme, children }: Props) {
+export function Shell({ route, newsCount, onNavigate, onAdd, onData, onTheme, children }: Props) {
   return (
     <div className="mx-auto min-h-screen max-w-[1500px] px-4 lg:grid lg:grid-cols-[220px_1fr] lg:gap-8">
       <aside className="sticky top-0 hidden h-screen flex-col gap-6 py-6 lg:flex">
@@ -34,7 +40,8 @@ export function Shell({ route, onNavigate, onAdd, onData, onTheme, children }: P
               className={`neon neon-sm press flex h-10 items-center gap-3 rounded-lg px-3 text-left font-medium ${route === key ? 'neon-on border' : 'border text-muted'}`}
             >
               <Icon size={18} />
-              {label}
+              <span className="flex-1">{label}</span>
+              {key === 'dashboard' && newsCount > 0 && <NewsBadge n={newsCount} />}
             </button>
           ))}
         </nav>
@@ -82,7 +89,10 @@ export function Shell({ route, onNavigate, onAdd, onData, onTheme, children }: P
             onClick={() => onNavigate(key)}
             className={`neon neon-sm press m-1.5 flex flex-col items-center gap-1 rounded-lg border py-2 text-[11px] font-semibold ${route === key ? 'neon-on' : 'text-muted'}`}
           >
-            <Icon size={20} />
+            <span className="relative">
+              <Icon size={20} />
+              {key === 'dashboard' && newsCount > 0 && <span className="absolute -right-4 -top-1.5"><NewsBadge n={newsCount} /></span>}
+            </span>
             {label}
           </button>
         ))}

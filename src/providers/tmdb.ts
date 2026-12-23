@@ -47,14 +47,15 @@ interface SearchHit {
   origin_country?: string[];
 }
 
-export interface TmdbSeason { number: number; title: string; episodes: number; year: number | null }
-export interface TmdbDetail { total: number | null; release?: Release; seasons: TmdbSeason[]; universe?: string }
+export interface TmdbSeason { number: number; title: string; episodes: number; year: number | null; date?: string }
+export interface TmdbDetail { total: number | null; release?: Release; seasons: TmdbSeason[]; universe?: string; collectionId?: string; year?: number | null }
 
 interface RawDetail {
   runtime?: number | null;
   status?: string;
   number_of_episodes?: number | null;
-  belongs_to_collection?: { name?: string } | null;
+  release_date?: string;
+  belongs_to_collection?: { id?: number; name?: string } | null;
   seasons?: { season_number: number; name?: string; episode_count?: number; air_date?: string | null }[];
 }
 
@@ -71,6 +72,8 @@ export async function tmdbDetail(id: string, category: Category, signal?: AbortS
       release: d.status === 'Released' ? 'released' : d.status ? 'announced' : undefined,
       seasons: [],
       universe: collectionName(d.belongs_to_collection?.name),
+      collectionId: d.belongs_to_collection?.id ? String(d.belongs_to_collection.id) : undefined,
+      year: Number(d.release_date?.slice(0, 4)) || null,
     };
   }
   const release = d.status === 'Ended' || d.status === 'Canceled' ? 'released' : d.status === 'Returning Series' ? 'ongoing' : d.status ? 'announced' : undefined;
@@ -83,8 +86,34 @@ export async function tmdbDetail(id: string, category: Category, signal?: AbortS
       title: s.name || `Сезон ${s.season_number}`,
       episodes: s.episode_count as number,
       year: s.air_date ? Number(s.air_date.slice(0, 4)) || null : null,
+      date: s.air_date || undefined,
     }));
   return { total: d.number_of_episodes || null, release, seasons };
+}
+
+/** Все фильмы серии (коллекции TMDB). */
+export async function tmdbCollection(id: string, signal?: AbortSignal): Promise<{ id: string; title: string; date?: string; posterUrl?: string }[]> {
+  const d = await get<{ parts?: SearchHit[] }>(`/collection/${id}`, {}, signal);
+  return (d.parts ?? []).map((p) => ({ id: String(p.id), title: p.title || p.name || p.original_title || '', date: p.release_date || undefined, posterUrl: p.poster_path ? IMG + p.poster_path : undefined }));
+}
+
+/** Полная карточка фильма по номеру, без поиска. */
+export async function tmdbMovie(id: string, signal?: AbortSignal): Promise<MetadataResult> {
+  const d = await get<RawDetail & SearchHit & { genres?: { name: string }[] }>(`/movie/${id}`, {}, signal);
+  return {
+    source: 'tmdb',
+    externalId: id,
+    url: `https://www.themoviedb.org/movie/${id}`,
+    title: d.title || d.original_title || '',
+    originalTitle: d.original_title,
+    year: Number(d.release_date?.slice(0, 4)) || null,
+    posterUrl: d.poster_path ? IMG + d.poster_path : undefined,
+    description: d.overview || undefined,
+    genres: (d.genres ?? []).map((g) => g.name),
+    release: d.status === 'Released' ? 'released' : d.status ? 'announced' : undefined,
+    universe: collectionName(d.belongs_to_collection?.name),
+    total: d.runtime || null,
+  };
 }
 
 export const tmdbProvider: MetadataProvider = {

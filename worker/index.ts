@@ -2,6 +2,7 @@
  * Cloudflare Worker:
  * - отдаёт собранный сайт из ./dist;
  * - /shiki/* проксирует на shikimori.one (запрос идёт с сервера, поэтому нет проблем с CORS);
+ *   POST разрешён только для /shiki/api/graphql: по нему «Новинки» узнают про франшизы;
  * - /api/* — общее хранилище списка в базе D1: один список на телефоне, ПК и у Мии.
  *
  * Доступ к /api только с ключом: заголовок `Authorization: Bearer <ключ>`.
@@ -172,6 +173,17 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
 }
 
 async function handleShiki(request: Request, url: URL): Promise<Response> {
+  if (request.method === 'POST' && url.pathname === '/shiki/api/graphql') {
+    const body = await request.text();
+    if (body.length > 20000) return new Response('Too large', { status: 413 });
+    // Сразу на shikimori.io: с .one идёт перенаправление, а оно превращает POST в GET.
+    const upstream = await fetch('https://shikimori.io/api/graphql', {
+      method: 'POST',
+      headers: { 'User-Agent': 'media-tracker', 'Content-Type': 'application/json', Accept: 'application/json' },
+      body,
+    });
+    return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
   const target = 'https://shikimori.one' + url.pathname.replace(/^\/shiki/, '') + url.search;
   const upstream = await fetch(target, {
