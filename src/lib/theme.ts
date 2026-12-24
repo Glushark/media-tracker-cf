@@ -47,11 +47,17 @@ const rings = (a: string, b: string) => {
 const glows = (a: string, b: string, c: string) =>
   `radial-gradient(ellipse 55% 65% at 6% 35%, rgb(${a} / .24), transparent 62%), radial-gradient(ellipse 55% 60% at 96% 20%, rgb(${b} / .28), transparent 62%), radial-gradient(ellipse 75% 45% at 50% 115%, rgb(${c} / .3), transparent 66%)`;
 
+/** Картинка из public/backgrounds с лёгким затемнением, чтобы карточки читались. */
+const picture = (name: string, dim: number) => `linear-gradient(rgb(7 5 12 / ${dim}), rgb(7 5 12 / ${dim})), url("${import.meta.env.BASE_URL}backgrounds/${name}.jpg")`;
+
 export const BG_PRESETS: BgPreset[] = [
   {
     id: 'hood', label: 'Неон-капюшон', base: '#07070c', accent: '#00f3ff', accent2: '#ff007f', posMobile: '54% 50%',
     css: 'linear-gradient(rgb(7 7 12 / .32), rgb(7 7 12 / .32)), url("' + import.meta.env.BASE_URL + 'backgrounds/hood.jpg")',
   },
+  { id: 'moon', label: 'Красная луна', base: '#0a0208', accent: '#ff4d6d', accent2: '#ff8a5c', posMobile: '82% 50%', css: picture('moon', 0.1) },
+  { id: 'camellia', label: 'Ночные камелии', base: '#07050d', accent: '#ff6f8a', accent2: '#ffb2a6', posMobile: '96% 50%', css: picture('camellia', 0.05) },
+  { id: 'popart', label: 'Вампирский поп-арт', base: '#0b0614', accent: '#ff3d8b', accent2: '#8a5cff', posMobile: '88% 50%', css: picture('popart', 0.25) },
   {
     id: 'cyber', label: 'Киберпанк', base: '#07070c', accent: '#00f3ff', accent2: '#ff007f',
     css: `${glows('0 229 255', '255 61 240', '120 60 255')}, ${rings('#2ee6ff', '#ff4df0')}, linear-gradient(180deg, #0a0820, #130a30 55%, #090517)`,

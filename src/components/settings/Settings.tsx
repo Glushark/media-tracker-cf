@@ -42,12 +42,12 @@ function Block({ title, hint, start = false, className = '', children }: { title
 }
 
 /** Строка «Порядка в библиотеке»: что сделает кнопка и сколько осталось. Когда делать нечего, кнопки нет. */
-function Row({ title, left, text, action, busy, onRun }: { title: string; left: number; text: string; action: string; busy: boolean; onRun: () => void }) {
+function Row({ title, left, text, done = 'Всё в порядке.', action, busy, onRun }: { title: string; left: number; text: string; done?: string; action: string; busy: boolean; onRun: () => void }) {
   return (
     <div className="flex items-center gap-4 border-t border-line pt-3 first:border-0 first:pt-0">
       <div className="min-w-0 flex-1">
         <h3 className="text-[14px] font-semibold">{title}</h3>
-        <p className="text-[13px] text-muted">{left > 0 ? text : 'Всё в порядке.'}</p>
+        <p className="text-[13px] text-muted">{left > 0 ? text : done}</p>
       </div>
       {left > 0 && <button className={`${btnGhost} shrink-0 disabled:opacity-40`} disabled={busy} onClick={onRun}>{action}</button>}
     </div>
@@ -79,7 +79,7 @@ export function Settings({ items, theme, busy, onTheme, onApply, onEnrich, onTmd
         )}
         <Row title="Сезоны сериалов" left={left.shows} text={`Не разобрано: ${left.shows}. Просмотренные серии разложатся по сезонам по порядку.`} action="Разобрать" busy={busy} onRun={() => onTmdb('shows')} />
         <Row title="Вселенные фильмов" left={left.movies} text={`Проверить: ${left.movies}. Фильмы одной серии соберутся вместе.`} action="Собрать" busy={busy} onRun={() => onTmdb('movies')} />
-        <Row title="Жанры и описания" left={left.detail} text={`Проверить: ${left.detail}, около ${minutes} мин. Идёт в фоне, можно остановить и продолжить.`} action="Дополнить" busy={busy} onRun={() => onEnrich({ genres: true, seasons: false })} />
+        <Row title="Жанры и описания" left={left.detail} text={`Проверить: ${left.detail}, около ${minutes} мин. Идёт в фоне, можно остановить и продолжить.`} done="Жанры дополняет «Обновить», а описание подгрузится, когда откроешь карточку." action="Дополнить" busy={busy} onRun={() => onEnrich({ genres: true, seasons: false })} />
         {left.anime > 0 && (
           <Row
             title="Сезоны аниме в одной карточке"
