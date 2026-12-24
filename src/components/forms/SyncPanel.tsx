@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Cloud, CloudOff, RefreshCw } from 'lucide-react';
-import { connect, disconnect, onStatus, status, syncNow, type SyncStatus } from '@/data/sync';
+import { connect, disconnect, onStatus, status, syncNow, type SyncStatus, mazkodi, type MazkodiStatus } from '@/data/sync';
 import { btnGhost, btnMain, inputCls } from './Modal';
 
 const ago = (t: number | null) => {
@@ -10,6 +10,29 @@ const ago = (t: number | null) => {
   if (s < 3600) return `${Math.round(s / 60)} мин назад`;
   return new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
+
+/** Автоотметка серий: когда проверяли, что отметили и что не нашлось. */
+function Mazkodi() {
+  const [m, setM] = useState<MazkodiStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  useEffect(() => { mazkodi().then(setM).catch(() => { /* нет сети: блок просто не показываем */ }); }, []);
+  if (!m) return null;
+  if (!m.configured) return <div className="text-[13px] text-muted">MAZKODI: не задан секрет MAZKODI_KEY в Cloudflare, серии сами не отмечаются.</div>;
+  const run = async () => {
+    setBusy(true);
+    setFailed('');
+    try { setM(await mazkodi(true)); } catch (e) { setFailed(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  const error = failed || m.error;
+  return (
+    <div className="flex flex-col gap-1 border-t border-line pt-2 text-[13px] text-muted">
+      <div>MAZKODI: проверено {ago(m.at || null)}{m.last && ` · отмечено «${m.last}»`} <button type="button" disabled={busy} onClick={() => void run()} className="ml-1 text-accent">{busy ? 'Проверяю…' : 'Проверить сейчас'}</button></div>
+      {error && <div className="text-red-400">{error}</div>}
+      {m.unknown.length > 0 && <div>Смотрели, но нет в трекере: {m.unknown.join(', ')}.</div>}
+    </div>
+  );
+}
 
 /** Блок «Синхронизация» в окне данных: ввести ключ один раз на устройстве, дальше всё само. */
 export function SyncPanel({ localCount }: { localCount: number }) {
@@ -65,6 +88,7 @@ export function SyncPanel({ localCount }: { localCount: number }) {
       </div>
       {s.lastError && <div className="text-[13px] text-red-400">Ошибка: {s.lastError}</div>}
       {msg && <div className="text-[13px] text-accent">{msg}</div>}
+      <Mazkodi />
       <div className="flex flex-wrap gap-2">
         <button className={`${btnGhost} flex items-center gap-2`} disabled={s.busy} onClick={() => void syncNow()}><RefreshCw size={14} /> Сверить сейчас</button>
         <button className={btnGhost} onClick={() => { if (window.confirm('Отключить синхронизацию на этом устройстве? Список останется, просто перестанет обновляться.')) disconnect(); }}>Отключить</button>

@@ -8,6 +8,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/shiki/*", "/books/*", "/api/*"]
   },
+  // Автоотметка серий с MAZKODI: каждые пять минут (worker/mazkodi.ts)
+  "triggers": { "crons": ["*/5 * * * *"] },
   // Общее хранилище списка (база D1). database_id — из панели Cloudflare: Storage & Databases → D1 → media-tracker.
   "d1_databases": [
     { "binding": "DB", "database_name": "media-tracker", "database_id": "5482c016-79d8-44f4-8ee8-4bfcd4eb1464" }

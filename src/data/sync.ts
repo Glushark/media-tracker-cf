@@ -205,6 +205,17 @@ export async function connect(key: string): Promise<{ mode: 'uploaded' | 'downlo
   return { mode: 'downloaded', count: items.length };
 }
 
+/** Автоотметка с MAZKODI (worker/mazkodi.ts). */
+export interface MazkodiStatus { configured: boolean; at: number; error: string | null; last: string | null; unknown: string[] }
+
+/** Как прошла последняя проверка; run — проверить сейчас и сразу забрать отмеченное. */
+export async function mazkodi(run = false): Promise<MazkodiStatus | null> {
+  if (!state.key) return null;
+  const res = await api<MazkodiStatus>('/api/mazkodi', run ? { method: 'POST' } : undefined);
+  if (run) await syncNow();
+  return res;
+}
+
 /** Отключить устройство: локальный список остаётся, просто перестаёт синхронизироваться. */
 export function disconnect() {
   state = { key: null, rev: 0, dirty: [], deleted: [], lastSync: null, lastError: null };

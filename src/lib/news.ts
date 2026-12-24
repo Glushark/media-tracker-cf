@@ -3,6 +3,7 @@ import { isAbort, ProviderError } from '@/providers/types';
 import { tmdbCollection, tmdbDetail, tmdbMovie, type TmdbDetail, type TmdbSeason } from '@/providers/tmdb';
 import { shikimoriDetail, shikimoriQuery, type ShikiNode } from '@/providers/shikimori';
 import { stalePoster } from './poster';
+import { shikiIds } from './shikiIds';
 import { mergeTags, normalizeTaxonomy } from './taxonomy';
 import { itemFromResult } from './newItem';
 import { byStory, universeName } from './universe';
@@ -61,12 +62,6 @@ const started = (i: MediaItem) => i.status === 'completed' || i.status === 'in_p
 const isShow = (i: MediaItem) => i.category === 'series' || i.category === 'drama';
 const isText = (i: MediaItem) => i.category === 'manga' || i.category === 'book';
 
-/** Номера аниме в Shikimori, включая сезоны карточки. У старого импорта номер есть только в id. */
-export function shikiIds(i: MediaItem): number[] {
-  const one = (x: { id: string; external?: MediaItem['external'] }) =>
-    x.external?.source === 'shikimori' && x.external.id ? Number(x.external.id) : Number(/^shikimori-anime-(\d+)$/.exec(x.id)?.[1] ?? 0);
-  return i.category === 'anime' ? [i, ...(i.seasons ?? [])].map(one).filter((n) => n > 0) : [];
-}
 /** Номер манги или ранобэ в Shikimori (нумерация у них общая, но отдельная от аниме). */
 export function textId(i: MediaItem): number {
   if (!isText(i)) return 0;

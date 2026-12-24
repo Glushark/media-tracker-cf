@@ -5,19 +5,22 @@
  *   POST разрешён только для /shiki/api/graphql: по нему «Новинки» узнают про франшизы;
  * - /books/search?q=… и /books/volume/<id> ищут в Google Books с ключом GOOGLE_BOOKS_KEY из секретов: без ключа Google отказывает,
  *   а так ключ не попадает в код сайта;
+ * - раз в пять минут отмечает серии, досмотренные на MAZKODI (worker/mazkodi.ts, секрет MAZKODI_KEY);
  * - /api/* — общее хранилище списка в базе D1: один список на телефоне, ПК и у Мии.
  *
  * Доступ к /api только с ключом: заголовок `Authorization: Bearer <ключ>`.
  * Ключ лежит в секретах Worker (Settings → Variables and Secrets → SYNC_KEY), в коде его нет.
  */
+import { readState, syncMazkodi } from './mazkodi';
+
 interface D1Result<T> { results: T[] }
-interface D1Statement {
+export interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
   first<T = Record<string, unknown>>(): Promise<T | null>;
   run(): Promise<unknown>;
 }
-interface D1Database {
+export interface D1Database {
   prepare(sql: string): D1Statement;
   batch(statements: D1Statement[]): Promise<unknown[]>;
   exec(sql: string): Promise<unknown>;
@@ -27,6 +30,7 @@ interface Env {
   DB?: D1Database;
   SYNC_KEY?: string;
   GOOGLE_BOOKS_KEY?: string;
+  MAZKODI_KEY?: string;
 }
 
 /** Каждая запись — один тайтл целиком (JSON). rev растёт при каждом изменении: по нему устройства забирают только новое. */
@@ -40,6 +44,7 @@ CREATE TABLE IF NOT EXISTS items (
 );
 CREATE INDEX IF NOT EXISTS items_rev ON items(rev);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
 const MAX_BATCH = 300;
@@ -172,6 +177,12 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
     return json({ items: row?.n ?? 0, rev: await currentRev(db) });
   }
 
+  // /api/mazkodi — автоотметка: GET показывает, как прошла последняя проверка, POST проверяет сейчас, всю историю.
+  if (url.pathname === '/api/mazkodi' && (request.method === 'GET' || request.method === 'POST')) {
+    if (!env.MAZKODI_KEY) return json({ configured: false });
+    return json({ configured: true, ...(request.method === 'POST' ? await syncMazkodi(db, env.MAZKODI_KEY, true) : await readState(db)) });
+  }
+
   return json({ error: 'Нет такого адреса' }, 404);
 }
 
@@ -231,5 +242,11 @@ export default {
     if (url.pathname.startsWith('/books/')) return handleBooks(request, env, url);
     if (url.pathname.startsWith('/shiki/')) return handleShiki(request, url);
     return env.ASSETS.fetch(request);
+  },
+  /** По расписанию из wrangler.jsonc (triggers.crons) */
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    if (!env.DB || !env.MAZKODI_KEY) return;
+    await ensureSchema(env.DB);
+    await syncMazkodi(env.DB, env.MAZKODI_KEY);
   },
 };

@@ -1,7 +1,8 @@
 import type { MediaItem } from '@/types/media';
 import { shikimoriDetail } from '@/providers/shikimori';
 import { tmdbMovie } from '@/providers/tmdb';
-import { shikiIds, textId, type Part } from './news';
+import { textId, type Part } from './news';
+import { shikiIds } from './shikiIds';
 
 /** Сведения для карточки: их нет в списке франшизы, поэтому спрашиваем каталог при открытии. */
 export interface About { originalTitle?: string; genres: string[]; description?: string; url?: string; posterUrl?: string; year?: number | null; total?: number | null }

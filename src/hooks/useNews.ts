@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem } from '@/types/media';
+import { mazkodi } from '@/data/sync';
 import { addSeasons, checkNews, familyRows, itemFromPart, loadNews, NEWS_EVERY, saveNews, visibleNews, type NewsItem, type Part } from '@/lib/news';
 
 interface Deps {
@@ -25,6 +26,8 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
     running.current = ctrl;
     setProgress(0);
     setCheckError('');
+    // Заодно забираем досмотренное с MAZKODI. Если не вышло, это видно в окне «Данные»
+    void mazkodi(true).catch(() => {});
     try {
       const res = await checkNews({ getItems, transform, signal: ctrl.signal, onProgress: setProgress }, loadNews().families);
       // При сбое время не запоминаем: попробуем ещё раз при следующем открытии

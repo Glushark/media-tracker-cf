@@ -1,4 +1,5 @@
 import type { MediaItem, Progress, Release, Season, Status } from '@/types/media';
+import { episodeUrl } from './mazkodi';
 
 /*
  * Сезоны. Если у тайтла есть seasons, его общий статус, прогресс и даты не вводятся вручную,
@@ -80,8 +81,8 @@ export function currentSeasonIndex(item: MediaItem): number {
 
 /** Ссылка текущего сезона, а если её нет, общая ссылка тайтла. */
 export function activeUrl(item: MediaItem): string | undefined {
-  if (!hasSeasons(item)) return item.url;
-  return item.seasons?.[currentSeasonIndex(item)]?.url ?? item.url;
+  const t = hasSeasons(item) ? item.seasons?.[currentSeasonIndex(item)] : item;
+  return episodeUrl(t?.url, t?.progress.current ?? 0, t?.progress.total ?? null) ?? item.url;
 }
 
 /** «Сезон 2 из 3» для карточки. */
