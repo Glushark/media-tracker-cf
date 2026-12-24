@@ -151,6 +151,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       score: score == null ? null : Math.min(10, Math.max(0.5, Math.round(score * 2) / 2)),
       notes: str(r.notes),
       log: parseLog(r.log),
+      watchedAfter: numOrNull(r.watchedAfter) ?? undefined,
       startedAt: str(r.startedAt) || null,
       finishedAt: str(r.finishedAt) || null,
       createdAt: numOrNull(r.createdAt) ?? updatedAt,

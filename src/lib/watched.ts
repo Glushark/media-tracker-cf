@@ -1,5 +1,4 @@
 import type { MediaItem, Season } from '@/types/media';
-import { MAZKODI } from './mazkodi';
 import { addToLog } from './progress';
 import { hasSeasons, recalc } from './seasons';
 import { shikiIds } from './shikiIds';
@@ -7,6 +6,7 @@ import { shikiIds } from './shikiIds';
 /*
  * Автоотметка серий по истории MAZKODI. Вызывается в Worker по расписанию (worker/mazkodi.ts).
  * Прогресс только растёт: пересмотр старой серии или снятая там отметка ничего здесь не убавят.
+ * А если убавили здесь, прежние записи истории больше не учитываются (watchedAfter).
  */
 
 /** Запись истории: одна серия одного аниме. */
@@ -21,6 +21,9 @@ export interface Watch {
   completed: boolean;
   updated_at: string;
 }
+
+/** Название без регистра, «ё» и знаков препинания: «Детектив уже мертв 2» и «Детектив уже мёртв 2» — одно и то же. */
+export const sameTitle = (s: string) => (s.toLowerCase().replace(/ё/g, 'е').match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 
 /** Разбор ответа: чужой сайт может поменять формат, поэтому берём только то, что похоже на правду. */
 export function parseWatches(raw: unknown): Watch[] {
@@ -57,7 +60,8 @@ function bulk(list: Watch[]): Set<Watch> {
 }
 
 /** Новая версия карточки или null, если менять нечего. records — записи одного аниме (shikiId). */
-export function applyWatches(item: MediaItem, shikiId: number, records: Watch[], now = Date.now()): MediaItem | null {
+export function applyWatches(item: MediaItem, shikiId: number, all: Watch[], now = Date.now()): MediaItem | null {
+  const records = all.filter((w) => Date.parse(w.updated_at) > (item.watchedAfter ?? 0));
   if (!records.length) return null;
   const season = hasSeasons(item) ? (item.seasons as Season[]).find((s) => shikiIds({ ...item, id: s.id, external: s.external, seasons: undefined })[0] === shikiId) : undefined;
   if (hasSeasons(item) && !season) return null;
@@ -73,17 +77,15 @@ export function applyWatches(item: MediaItem, shikiId: number, records: Watch[],
     .map((w) => localDate(w.updated_at)).sort();
   // Начали серию и посмотрели хотя бы пару минут: тайтл уже идёт
   const opened = t.status === 'planned' ? records.filter((w) => !isDone(w) && (w.second ?? 0) >= 120).map((w) => localDate(w.updated_at)).sort() : [];
-  const url = `${MAZKODI}/anime/${records[0].mazkodi_id}`;
-  if (!grew && !opened.length && t.url === url) return null;
+  if (!grew && !opened.length) return null;
 
-  const patch: Partial<MediaItem & Season> = { url };
-  if (grew || opened.length) {
-    const finished = total != null && next >= total;
-    patch.progress = { ...t.progress, current: next };
-    patch.status = finished ? 'completed' : 'in_progress';
-    patch.startedAt = t.startedAt ?? (fresh[0] ?? opened[0] ?? null);
-    if (finished) patch.finishedAt = fresh[fresh.length - 1] ?? null;
-  }
+  const finished = total != null && next >= total;
+  const patch: Partial<MediaItem & Season> = {
+    progress: { ...t.progress, current: next },
+    status: finished ? 'completed' : 'in_progress',
+    startedAt: t.startedAt ?? fresh[0] ?? opened[0] ?? null,
+    ...(finished ? { finishedAt: fresh[fresh.length - 1] ?? null } : {}),
+  };
   const log = fresh.reduce((l, d) => addToLog(l, 1, d.slice(0, 7)), item.log);
   const updatedAt = Math.max(now, item.updatedAt + 1);
   return season

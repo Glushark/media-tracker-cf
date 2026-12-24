@@ -1,5 +1,6 @@
 import type { MediaItem, Progress, Release, Season, Status } from '@/types/media';
-import { episodeUrl } from './mazkodi';
+import { isCatalogUrl, mazkodiUrl } from './mazkodi';
+import { shikiIds } from './shikiIds';
 
 /*
  * Сезоны. Если у тайтла есть seasons, его общий статус, прогресс и даты не вводятся вручную,
@@ -79,10 +80,16 @@ export function currentSeasonIndex(item: MediaItem): number {
   return open >= 0 ? open : Math.max(0, s.length - 1);
 }
 
-/** Ссылка текущего сезона, а если её нет, общая ссылка тайтла. */
+/**
+ * Ссылка текущего сезона, а если её нет, общая ссылка тайтла.
+ * Аниме открываем на MAZKODI сразу на нужной серии, если в карточке не вписана своя ссылка. Анонсы смотреть ещё негде.
+ */
 export function activeUrl(item: MediaItem): string | undefined {
   const t = hasSeasons(item) ? item.seasons?.[currentSeasonIndex(item)] : item;
-  return episodeUrl(t?.url, t?.progress.current ?? 0, t?.progress.total ?? null) ?? item.url;
+  const own = t?.url ?? item.url;
+  if (!t || item.category !== 'anime' || !isCatalogUrl(own) || (t.release ?? item.release) === 'announced') return own;
+  const id = shikiIds({ ...item, id: t.id, external: t.external, seasons: undefined })[0];
+  return id ? mazkodiUrl(id, t.progress.current, t.progress.total) : own;
 }
 
 /** «Сезон 2 из 3» для карточки. */

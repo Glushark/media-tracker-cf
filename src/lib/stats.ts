@@ -70,7 +70,8 @@ export function genreStats(items: MediaItem[]): { genres: GenreStat[]; without: 
   for (const i of items) {
     if (i.status !== 'completed' && !i.progress.current) continue;
     if (!i.genres.length && (i.category === 'anime' || i.category === 'manga')) without++;
-    for (const g of i.genres) {
+    // Жанры из списка придуманы для кино: у книг раздел («Саморазвитие», «Финансы») лежит в тегах
+    for (const g of i.category === 'book' ? [...i.genres, ...i.tags] : i.genres) {
       const x = map.get(g) ?? { n: 0, sum: 0, scored: 0 };
       map.set(g, { n: x.n + 1, sum: x.sum + (i.score ?? 0), scored: x.scored + (i.score != null ? 1 : 0) });
     }

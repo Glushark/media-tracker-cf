@@ -1,7 +1,7 @@
 import type { MediaItem } from '../src/types/media';
 import { MAZKODI } from '../src/lib/mazkodi';
 import { shikiIds } from '../src/lib/shikiIds';
-import { applyWatches, parseWatches, type Watch } from '../src/lib/watched';
+import { applyWatches, parseWatches, sameTitle, type Watch } from '../src/lib/watched';
 import type { D1Database, D1Statement } from './index';
 
 /**
@@ -44,22 +44,51 @@ async function load(key: string, since: string | null): Promise<{ list: Watch[];
   return { list: parseWatches(body), now: new Date((Number.isNaN(now) ? Date.now() : now) - 120_000).toISOString() };
 }
 
-/** Карточки по номерам Shikimori, как можно меньшим числом запросов: на бесплатном тарифе их не больше 50 за раз. */
-async function findItems(db: D1Database, ids: number[]): Promise<Map<number, MediaItem>> {
-  const out = new Map<number, MediaItem>();
-  const put = (rows: { data: string }[]) => {
-    for (const r of rows) {
-      const item = JSON.parse(r.data) as MediaItem;
-      for (const id of shikiIds(item)) if (!out.has(id)) out.set(id, item);
-    }
-  };
-  for (let k = 0; k < ids.length; k += 90) {
-    const part = ids.slice(k, k + 90).map((id) => `shikimori-anime-${id}`);
-    put((await db.prepare(`SELECT data FROM items WHERE deleted = 0 AND id IN (${part.map(() => '?').join(',')})`).bind(...part).all<{ data: string }>()).results);
+interface Match { item: MediaItem; shikiId: number }
+
+/**
+ * Карточка для каждого аниме истории. Как можно меньше запросов: на бесплатном тарифе их не больше 50 за раз.
+ * Точное название важнее номера: в каталоге MAZKODI номера есть не у всех, а у сезонов бывают перепутаны.
+ */
+async function findItems(db: D1Database, list: Watch[]): Promise<Map<number, Match>> {
+  if (!list.length) return new Map();
+  // Только номер и название: разбирать весь список целиком слишком долго для бесплатного тарифа
+  const rows = (await db.prepare("SELECT id, json_extract(data, '$.title') AS title, json_extract(data, '$.external.source') AS source, json_extract(data, '$.external.id') AS ext, json_extract(data, '$.seasons[0].id') AS season FROM items WHERE deleted = 0 AND json_extract(data, '$.category') = 'anime'")
+    .all<{ id: string; title: string; source: string | null; ext: string | null; season: string | null }>()).results;
+  const byTitle = new Map<string, string | null>();
+  const byNumber = new Map<number, string>();
+  for (const r of rows) {
+    const key = sameTitle(r.title);
+    byTitle.set(key, byTitle.has(key) || r.season ? null : r.id); // двойники и карточки с сезонами по названию не различить
+    const n = r.source === 'shikimori' && r.ext ? Number(r.ext) : Number(/^shikimori-anime-(\d+)$/.exec(r.id)?.[1] ?? 0);
+    if (n) byNumber.set(n, r.id);
   }
-  // У добавленных через другой каталог id свой, а у собранных по сезонам номер внутри. Таких немного
-  if (ids.some((id) => !out.has(id))) {
-    put((await db.prepare("SELECT data FROM items WHERE deleted = 0 AND json_extract(data, '$.category') = 'anime' AND (id NOT LIKE 'shikimori-anime-%' OR json_type(data, '$.seasons') = 'array')").all<{ data: string }>()).results);
+  const wanted = new Map<number, { card: string; number: number | null }>();
+  const inSeasons = new Map<number, number>();
+  for (const w of list) {
+    const card = byTitle.get(sameTitle(w.title)) ?? (w.shikimori_id ? byNumber.get(w.shikimori_id) : undefined);
+    if (card) wanted.set(w.mazkodi_id, { card, number: w.shikimori_id });
+    else if (w.shikimori_id) inSeasons.set(w.mazkodi_id, w.shikimori_id);
+  }
+  const cards = new Map<string, MediaItem>();
+  const ids = [...new Set([...wanted.values()].map((x) => x.card).concat(inSeasons.size ? rows.filter((r) => r.season).map((r) => r.id) : []))];
+  for (let k = 0; k < ids.length; k += 90) {
+    const part = ids.slice(k, k + 90);
+    for (const r of (await db.prepare(`SELECT data FROM items WHERE deleted = 0 AND id IN (${part.map(() => '?').join(',')})`).bind(...part).all<{ data: string }>()).results) {
+      const item = JSON.parse(r.data) as MediaItem;
+      cards.set(item.id, item);
+    }
+  }
+  const out = new Map<number, Match>();
+  for (const [mazkodiId, { card, number }] of wanted) {
+    const item = cards.get(card);
+    if (!item) continue;
+    const own = shikiIds(item);
+    out.set(mazkodiId, { item, shikiId: number && own.includes(number) ? number : own[0] ?? 0 });
+  }
+  for (const [mazkodiId, number] of inSeasons) {
+    const item = [...cards.values()].find((i) => i.seasons?.length && shikiIds(i).includes(number));
+    if (item) out.set(mazkodiId, { item, shikiId: number });
   }
   return out;
 }
@@ -70,22 +99,19 @@ export async function syncMazkodi(db: D1Database, key: string, full = false): Pr
   try {
     const { list, now } = await load(key, full ? null : before.since);
     const groups = new Map<number, Watch[]>();
+    for (const w of list) groups.set(w.mazkodi_id, [...(groups.get(w.mazkodi_id) ?? []), w]);
     const unknown = new Set(full ? [] : before.unknown);
-    for (const w of list) {
-      if (w.shikimori_id) groups.set(w.shikimori_id, [...(groups.get(w.shikimori_id) ?? []), w]);
-      else unknown.add(w.title);
-    }
     const changed = new Map<string, { next: MediaItem; was: number }>();
     let last = before.last;
-    const items = await findItems(db, [...groups.keys()]);
+    const matches = await findItems(db, list);
     for (const [id, records] of groups) {
-      const found = items.get(id);
-      if (!found) { unknown.add(records[0].title); continue; }
+      const match = matches.get(id);
+      if (!match) { unknown.add(records[0].title); continue; }
       unknown.delete(records[0].title);
-      const item = changed.get(found.id)?.next ?? found;
-      const next = applyWatches(item, id, records);
+      const item = changed.get(match.item.id)?.next ?? match.item;
+      const next = applyWatches(item, match.shikiId, records);
       if (!next) continue;
-      changed.set(found.id, { next, was: found.updatedAt });
+      changed.set(item.id, { next, was: match.item.updatedAt });
       if (next.progress.current > item.progress.current) last = `${next.title}: ${next.progress.current}`;
     }
     if (changed.size) {

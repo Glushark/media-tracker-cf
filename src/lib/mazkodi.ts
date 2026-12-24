@@ -1,7 +1,10 @@
 export const MAZKODI = 'https://mazkodi.com';
 
-/** Ссылка на аниме MAZKODI хранится без серии: нужная подставляется по прогрессу, поэтому не устаревает. */
-export function episodeUrl(url: string | undefined, current: number, total: number | null): string | undefined {
-  if (!url || !/^https:\/\/mazkodi\.com\/anime\/[\w-]+$/.test(url)) return url;
-  return total != null && current >= total ? url : `${url}/episode/${current + 1}`;
+/** Страница аниме по номеру Shikimori, а если есть что смотреть дальше — сразу следующая серия. */
+export function mazkodiUrl(shikiId: number, current: number, total: number | null): string {
+  const page = `${MAZKODI}/anime/shikimori/${shikiId}`;
+  return total != null && current >= total ? page : `${page}/episode/${current + 1}`;
 }
+
+/** Ссылка из каталога, а не та, что вписали сами: её можно заменить на место, где смотрят. */
+export const isCatalogUrl = (url?: string) => !url || /^https?:\/\/(?:[\w-]+\.)*(?:shikimori\.\w+|myanimelist\.net|anilist\.co|mazkodi\.com)\//.test(url);

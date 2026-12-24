@@ -56,6 +56,11 @@ export function addToLog(log: MediaItem['log'], units: number, month = today().s
 
 /** «+1 серия» или «−». У тайтла с сезонами меняется текущий сезон, общий прогресс пересчитывается. */
 export function applyDelta(item: MediaItem, dir: 1 | -1): MediaItem {
+  const next = stepItem(item, dir);
+  return dir < 0 && next !== item ? { ...next, watchedAfter: Date.now() } : next;
+}
+
+function stepItem(item: MediaItem, dir: 1 | -1): MediaItem {
   const step = CATEGORIES[item.category].step;
   if (hasSeasons(item)) {
     const seasons = item.seasons ?? [];

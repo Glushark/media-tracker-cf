@@ -90,6 +90,8 @@ export interface MediaItem {
   finishedAt: string | null;
   /** Сколько серий, глав, страниц или минут отмечено по месяцам: { '2026-12': 5 }. Отсюда статистика «По месяцам» */
   log?: Record<string, number>;
+  /** Прогресс убавили вручную: отметки MAZKODI старше этого момента больше не берём, иначе они вернулись бы */
+  watchedAfter?: number;
   createdAt: number;
   updatedAt: number;
   external?: ExternalRef;

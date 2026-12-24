@@ -286,6 +286,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
       startedAt,
       finishedAt,
       log: item?.log,
+      watchedAfter: item && (f.seasons.length ? aggregate(f.seasons).progress.current : current) < item.progress.current ? now : item?.watchedAfter,
       createdAt: item?.createdAt ?? now,
       updatedAt: now,
       external: f.external,
@@ -478,7 +479,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
         <TagInput id="f-tags" value={f.tags} onChange={(v) => set('tags', v)} known={knownTags} />
       </Field>
 
-      <Field label="Ссылка" htmlFor="f-url" hint="Страница, где вы смотрите или читаете. На карточке появится кнопка «Начать» или «Продолжить».">
+      <Field label="Ссылка" htmlFor="f-url" hint="Страница, где вы смотрите или читаете. На карточке появится кнопка «Начать» или «Продолжить». Аниме без своей ссылки открывается на MAZKODI.">
         <div className="flex gap-2">
           <input id="f-url" type="url" inputMode="url" className={inputCls} value={f.url} onChange={(e) => set('url', e.target.value)} placeholder="https://" />
           {openUrl && (

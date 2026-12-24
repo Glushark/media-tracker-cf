@@ -29,7 +29,7 @@ function Mazkodi() {
     <div className="flex flex-col gap-1 border-t border-line pt-2 text-[13px] text-muted">
       <div>MAZKODI: проверено {ago(m.at || null)}{m.last && ` · отмечено «${m.last}»`} <button type="button" disabled={busy} onClick={() => void run()} className="ml-1 text-accent">{busy ? 'Проверяю…' : 'Проверить сейчас'}</button></div>
       {error && <div className="text-red-400">{error}</div>}
-      {m.unknown.length > 0 && <div>Смотрели, но нет в трекере: {m.unknown.join(', ')}.</div>}
+      {m.unknown.length > 0 && <div>Смотрели там, но в трекере не нашлось: {m.unknown.join(', ')}.</div>}
     </div>
   );
 }

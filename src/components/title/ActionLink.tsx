@@ -1,5 +1,6 @@
 import { BookOpen, ExternalLink, Play } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
+import { MAZKODI } from '@/lib/mazkodi';
 import { activeUrl } from '@/lib/seasons';
 
 interface Props {
@@ -16,7 +17,7 @@ interface Props {
  * Кнопка, текст которой зависит от ситуации:
  * не начато: «Начать смотреть» (фильмы, сериалы, аниме, дорамы) или «Начать читать» (книги, манга);
  * начато: «Продолжить просмотр» или «Продолжить чтение»;
- * завершено или брошено: «Открыть источник».
+ * завершено или брошено: «Открыть источник», а аниме на MAZKODI — «Пересмотреть».
  * Если у тайтла есть ссылка, кнопка открывает её в новой вкладке. Без ссылки показывается только «Начать».
  */
 export function ActionLink({ item, onBegin, compact, wide }: Props) {
@@ -26,7 +27,7 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const begin = !finished && !started;
   const href = activeUrl(item);
 
-  const label = finished ? 'Открыть источник' : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
+  const label = finished ? (href?.startsWith(MAZKODI) ? 'Пересмотреть' : 'Открыть источник') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
   const Icon = finished ? ExternalLink : reading ? BookOpen : Play;
 
   const cls = compact
