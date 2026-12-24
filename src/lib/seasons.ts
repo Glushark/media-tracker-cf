@@ -89,7 +89,8 @@ export function activeUrl(item: MediaItem): string | undefined {
   const own = t?.url ?? item.url;
   if (!t || item.category !== 'anime' || !isCatalogUrl(own) || (t.release ?? item.release) === 'announced') return own;
   const id = shikiIds({ ...item, id: t.id, external: t.external, seasons: undefined })[0];
-  return id ? mazkodiUrl(id, t.progress.current, t.progress.total) : own;
+  const page = hasSeasons(item) ? undefined : item.mazkodiId;
+  return page || id ? mazkodiUrl({ own: page, shiki: id }, t.progress.current, t.progress.total) : own;
 }
 
 /** «Сезон 2 из 3» для карточки. */

@@ -152,6 +152,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       notes: str(r.notes),
       log: parseLog(r.log),
       watchedAfter: numOrNull(r.watchedAfter) ?? undefined,
+      mazkodiId: numOrNull(r.mazkodiId) ?? undefined,
       startedAt: str(r.startedAt) || null,
       finishedAt: str(r.finishedAt) || null,
       createdAt: numOrNull(r.createdAt) ?? updatedAt,

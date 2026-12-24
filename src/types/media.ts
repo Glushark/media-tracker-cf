@@ -92,6 +92,8 @@ export interface MediaItem {
   log?: Record<string, number>;
   /** Прогресс убавили вручную: отметки MAZKODI старше этого момента больше не берём, иначе они вернулись бы */
   watchedAfter?: number;
+  /** Страница этого аниме на MAZKODI: известна, если его там открывали */
+  mazkodiId?: number;
   createdAt: number;
   updatedAt: number;
   external?: ExternalRef;

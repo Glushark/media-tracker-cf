@@ -60,7 +60,15 @@ function bulk(list: Watch[]): Set<Watch> {
 }
 
 /** Новая версия карточки или null, если менять нечего. records — записи одного аниме (shikiId). */
-export function applyWatches(item: MediaItem, shikiId: number, all: Watch[], now = Date.now()): MediaItem | null {
+export function applyWatches(card: MediaItem, shikiId: number, all: Watch[], now = Date.now()): MediaItem | null {
+  if (!all.length) return null;
+  // Запоминаем страницу один раз: у MAZKODI бывают двойники, и иначе ссылка прыгала бы между ними
+  if (card.mazkodiId || hasSeasons(card)) return applyProgress(card, shikiId, all, now);
+  const linked = { ...card, mazkodiId: all[0].mazkodi_id, updatedAt: card.updatedAt + 1 };
+  return applyProgress(linked, shikiId, all, now) ?? linked;
+}
+
+function applyProgress(item: MediaItem, shikiId: number, all: Watch[], now: number): MediaItem | null {
   const records = all.filter((w) => Date.parse(w.updated_at) > (item.watchedAfter ?? 0));
   if (!records.length) return null;
   const season = hasSeasons(item) ? (item.seasons as Season[]).find((s) => shikiIds({ ...item, id: s.id, external: s.external, seasons: undefined })[0] === shikiId) : undefined;

@@ -1,8 +1,8 @@
 export const MAZKODI = 'https://mazkodi.com';
 
-/** Страница аниме по номеру Shikimori, а если есть что смотреть дальше — сразу следующая серия. */
-export function mazkodiUrl(shikiId: number, current: number, total: number | null): string {
-  const page = `${MAZKODI}/anime/shikimori/${shikiId}`;
+/** Страница аниме: по своему номеру MAZKODI, если он известен, иначе по номеру Shikimori. Если есть что смотреть дальше — сразу следующая серия. */
+export function mazkodiUrl(ids: { own?: number; shiki?: number }, current: number, total: number | null): string {
+  const page = `${MAZKODI}/anime/${ids.own ?? `shikimori/${ids.shiki}`}`;
   return total != null && current >= total ? page : `${page}/episode/${current + 1}`;
 }
 
