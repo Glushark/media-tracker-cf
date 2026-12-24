@@ -1,5 +1,6 @@
 import type { MediaItem, Season } from '@/types/media';
 import { isAbort, isClientError } from '@/providers/types';
+import { stalePoster } from './poster';
 import { shikiKindOf, shikimoriBatch, shikimoriDetail, shikimoriFranchise, type Franchise, type ShikiBrief, type ShikiKind } from '@/providers/shikimori';
 import { buildGroup, itemToSeason, SEASON_KINDS, seasonChain } from './franchise';
 import { hasSeasons } from './seasons';
@@ -77,7 +78,7 @@ function applyBrief(cur: MediaItem, b: ShikiBrief | undefined): MediaItem {
     title: b.title,
     originalTitle: b.originalTitle,
     year: b.year ?? cur.year,
-    posterUrl: b.posterUrl ?? cur.posterUrl,
+    posterUrl: stalePoster(cur.posterUrl) ? b.posterUrl ?? cur.posterUrl : cur.posterUrl,
     url: b.url ?? cur.url,
     release: b.release ?? cur.release,
     progress: { ...cur.progress, current, total: b.total },

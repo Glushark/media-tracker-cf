@@ -33,7 +33,7 @@ function Tile({ u, onOpen }: { u: Universe; onOpen: (name: string) => void }) {
         <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{u.name}</span>
         <span className="tnum text-[12px] text-muted">Завершено {u.done} из {total}</span>
         <span className="neon-track block h-1 w-full rounded-full"><span className="neon-thread bar block h-full rounded-full" style={{ width: `${pct}%` }} /></span>
-        {u.sources.length > 0 && <span className="truncate text-[12px] text-muted">Первоисточник: {u.sources.some((s) => s.status === 'completed') ? 'прочитан' : 'не прочитан'}</span>}
+        {u.sources.length > 0 && !u.adapted && <span className="truncate text-[12px] text-muted">Первоисточник: {u.sources.some((s) => s.status === 'completed') ? 'прочитан' : 'не прочитан'}</span>}
         {u.next && <span className="truncate text-[12px] text-muted">Дальше: {u.next.title}</span>}
       </span>
     </button>

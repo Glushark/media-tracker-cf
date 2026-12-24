@@ -11,6 +11,8 @@ export interface Universe {
   sources: MediaItem[];
   /** Спецвыпуски, мини-серии, документальное */
   side: MediaItem[];
+  /** Манга вышла позже экранной истории: она по мотивам, а не первоисточник */
+  adapted: boolean;
   /** Сколько завершено из основных */
   done: number;
   /** Первый по порядку, который ещё не завершён и не брошен */
@@ -40,6 +42,24 @@ export function saveUniverseSort(sort: UniverseSort): void {
 
 const isText = (i: MediaItem) => i.category === 'manga' || i.category === 'book';
 
+interface Dated { type: string; date?: string }
+
+/**
+ * Книги и манга появились позже первой экранной части, значит, сделаны по её мотивам («Звёздные Войны»).
+ * Смотрим на самую раннюю: «Рагнарёк» вышел после аниме, но история началась с ранобэ. У книг в карточке
+ * бывает год переиздания, поэтому, если они есть, считаем их первоисточником.
+ */
+export function textsAfterScreen(own: MediaItem[], missing: Dated[] = []): boolean {
+  if (own.some((i) => i.category === 'book')) return false;
+  const years = (text: boolean) => [
+    ...own.filter((i) => isText(i) === text).map((i) => i.year),
+    ...missing.filter((p) => (p.type === 'manga' || p.type === 'ranobe') === text).map((p) => (p.date ? Number(p.date.slice(0, 4)) : null)),
+  ].filter((y): y is number => !!y);
+  const text = years(true);
+  const screen = years(false);
+  return text.length > 0 && screen.length > 0 && Math.min(...text) > Math.min(...screen);
+}
+
 /** Делит вселенную на блоки. Если она целиком из книг, книги и есть основное. */
 export function splitUniverse(list: MediaItem[]): Pick<Universe, 'main' | 'sources' | 'side'> {
   const screen = list.some((i) => !isText(i));
@@ -66,6 +86,7 @@ export function listUniverses(items: MediaItem[], sort: UniverseSort): Universe[
         name,
         items: [...parts.main, ...parts.sources, ...parts.side],
         ...parts,
+        adapted: textsAfterScreen(list),
         done: parts.main.filter((i) => i.status === 'completed').length,
         next: parts.main.find((i) => i.status !== 'completed' && i.status !== 'dropped'),
       };

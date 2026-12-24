@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
 import type { NewsApi } from '@/hooks/useNews';
+import { useColumns } from '@/hooks/useColumns';
 import { useRelated, type MissingPart } from '@/hooks/useRelated';
-import { mergeMissing, type Universe, type UniverseSort } from '@/lib/universe';
-import type { TitleViewProps } from '../title/GridCard';
+import { mergeMissing, shortTitle, textsAfterScreen, type Universe, type UniverseSort } from '@/lib/universe';
+import { GridCard, type TitleViewProps } from '../title/GridCard';
 import { ListRow } from '../title/ListRow';
 import { MissingCard } from './Related';
-import { ShelfCard } from './ShelfCard';
 
 interface Props {
   universe: Universe;
@@ -31,10 +31,13 @@ const blockOf = (p: MissingPart) => (p.type === 'manga' || p.type === 'ranobe' ?
 /** Открытая вселенная: порядок просмотра, первоисточник и дополнительное. Недостающее встаёт на своё место в этих же блоках. */
 export function UniverseView({ universe: u, items, visible, order, view, related, accepts, api, selected, cardProps }: Props) {
   const { missing, loading, loaded, error, retry } = useRelated(u.items, items, related);
+  const cols = useColumns();
   // Номер считается по всей вселенной, поэтому фильтры и поиск его не сбивают
   const places = useMemo(() => new Map(u.main.map((i, n) => [i.id, n + 1])), [u]);
   const shownMissing = cardProps.selectable ? [] : missing.filter(accepts);
-  const blocks = ([['main', ''], ['sources', 'Первоисточник'], ['side', 'Дополнительно']] as const).map(([key, title]) => {
+  // Манга по фильмам вышла позже них: это не первоисточник
+  const textTitle = textsAfterScreen(u.items, missing) ? 'По мотивам' : 'Первоисточник';
+  const blocks = ([['main', ''], ['sources', textTitle], ['side', 'Дополнительно']] as const).map(([key, title]) => {
     const ids = new Set(u[key].map((i) => i.id));
     const own = visible.filter((i) => ids.has(i.id));
     const extra = shownMissing.filter((p) => blockOf(p) === key);
@@ -54,10 +57,12 @@ export function UniverseView({ universe: u, items, visible, order, view, related
       {loaded && !cardProps.selectable && (missing.length === 0
         ? <div className="text-[13px] text-muted">Больше ничего не нашлось: всё, что знают каталоги, уже в списке.</div>
         : <div className="text-[13px] text-muted">Нет в списке: {missing.length}. Они полупрозрачные и стоят на своих местах.</div>)}
-      {/* Короткие блоки встают рядом, длинные занимают всю ширину */}
-      <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
-        {blocks.map(({ key, title, own, extra }) => (
-          <section key={key} className={`flex min-w-0 max-w-full flex-col gap-2.5 ${key === 'main' || view === 'list' ? 'w-full' : ''}`}>
+      {/* Сетка та же, что в библиотеке. Блок занимает столько колонок, сколько в нём карточек, поэтому короткие встают рядом */}
+      <div className="grid items-start gap-x-3 gap-y-5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {blocks.map(({ key, title, own, extra }) => {
+          const span = key === 'main' || view === 'list' ? cols : Math.min(cols, own.length + extra.length);
+          return (
+          <section key={key} className="flex min-w-0 flex-col gap-2.5" style={{ gridColumn: `span ${span}` }}>
             {title && <h3 className="font-display text-[15px]">{title}</h3>}
             {view === 'list' && own.length > 0 && (
               <div className="glass overflow-hidden rounded-xl border">
@@ -65,14 +70,15 @@ export function UniverseView({ universe: u, items, visible, order, view, related
               </div>
             )}
             {(view === 'grid' || extra.length > 0) && (
-              <div className="flex flex-wrap gap-3">
+              <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
                 {view === 'list' ? extra.map(missingCard) : mergeMissing(own, extra, order).map((x) => ('key' in x ? missingCard(x) : (
-                  <ShelfCard key={x.id} item={x} place={places.get(x.id)} isNext={x.id === u.next?.id} selected={selected.has(x.id)} {...cardProps} />
+                  <GridCard key={x.id} item={x} place={places.get(x.id)} label={shortTitle(x.title, u.name)} selected={selected.has(x.id)} {...cardProps} />
                 )))}
               </div>
             )}
           </section>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

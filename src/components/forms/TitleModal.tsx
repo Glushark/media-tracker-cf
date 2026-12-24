@@ -9,7 +9,7 @@ import { plannedSeasons, splitBySeasons, tmdbId } from '@/lib/tmdbEnrich';
 import { tmdbDetail } from '@/providers/tmdb';
 import { ProviderError, resolveResult, searchCatalog, type MetadataResult } from '@/providers';
 import { btnGhost, btnMain, Field, inputCls, Modal } from './Modal';
-import { byStory, splitUniverse } from '@/lib/universe';
+import { byStory, splitUniverse, textsAfterScreen } from '@/lib/universe';
 import { GenrePicker } from './GenrePicker';
 import { SeasonsEditor } from './SeasonsEditor';
 import { TagInput } from './TagInput';
@@ -266,7 +266,8 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
   const family = item?.universe ? items.filter((i) => i.universe === item.universe && i.id !== item.id) : [];
   const { main: screen, sources } = splitUniverse(item?.universe ? [item, ...family].sort(byStory) : []);
   const sourceLinks = sources.filter((i) => i.id !== item?.id);
-  const isSource = sources.some((i) => i.id === item?.id);
+  const adapted = textsAfterScreen(item?.universe ? [item, ...family] : []);
+  const isSource = !adapted && sources.some((i) => i.id === item?.id);
 
   return (
     <Modal
@@ -292,9 +293,9 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
     >
       {item?.universe && family.length > 0 && (
         <div className="flex flex-col items-start gap-1.5 text-[13px]">
-          {!isSource && sourceLinks.map((s) => (
+          {!isSource && !sources.some((i) => i.id === item.id) && sourceLinks.map((s) => (
             <button key={s.id} type="button" onClick={() => onOpenItem(s)} className="max-w-full truncate text-left">
-              <span className="text-muted">Первоисточник: </span><span className="font-semibold text-accent">{s.title}</span><span className="text-muted"> · {CATEGORIES[s.category].short}, {STATUSES[s.status].label.toLowerCase()}</span>
+              <span className="text-muted">{adapted ? 'По мотивам: ' : 'Первоисточник: '}</span><span className="font-semibold text-accent">{s.title}</span><span className="text-muted"> · {CATEGORIES[s.category].short}, {STATUSES[s.status].label.toLowerCase()}</span>
             </button>
           ))}
           <button type="button" onClick={() => onOpenUniverse(item.universe as string)} className="max-w-full truncate text-left">

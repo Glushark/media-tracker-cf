@@ -135,7 +135,7 @@ export interface ShikiNode {
 }
 interface RawNode {
   id: string; name: string; russian?: string | null; kind?: string | null; duration?: number | null; franchise?: string | null; status?: string | null;
-  episodes?: number | null; chapters?: number | null; url?: string | null; airedOn?: { date?: string | null; year?: number | null } | null; poster?: { mainUrl?: string | null } | null;
+  episodes?: number | null; chapters?: number | null; url?: string | null; airedOn?: { date?: string | null; year?: number | null } | null; poster?: { main2xUrl?: string | null } | null;
 }
 
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -147,9 +147,9 @@ const wait = (ms: number, signal?: AbortSignal) =>
 const RETRY = [4000, 12000, 30000];
 
 /** До 50 тайтлов по условиям (ids, franchise, kind, page). Значения только из каталога, не из ввода. */
-export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<string, string | number>, signal?: AbortSignal): Promise<ShikiNode[]> {
+export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<string, string | number>, signal?: AbortSignal, retries = RETRY.length): Promise<ShikiNode[]> {
   const list = Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
-  const query = `{ ${type}(${list}, limit: 50, censored: false, order: id) { id name russian kind franchise status ${type === 'animes' ? 'duration episodes' : 'chapters'} url airedOn { date year } poster { mainUrl } } }`;
+  const query = `{ ${type}(${list}, limit: 50, censored: false, order: id) { id name russian kind franchise status ${type === 'animes' ? 'duration episodes' : 'chapters'} url airedOn { date year } poster { main2xUrl } } }`;
   for (let n = 0; ; n++) {
     let status = 0;
     let message = 'Не удалось связаться с Shikimori.';
@@ -171,7 +171,7 @@ export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<str
           date: x.airedOn?.date ?? undefined,
           total: x.episodes || x.chapters || null,
           release: releaseOf(x.status),
-          posterUrl: x.poster?.mainUrl ?? undefined,
+          posterUrl: x.poster?.main2xUrl ?? undefined,
           url: x.url ?? undefined,
         }));
       }
@@ -180,7 +180,7 @@ export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<str
       if (isAbort(e) || (e instanceof ProviderError && e.status === 400)) throw e;
     }
     // Повторять есть смысл при лимите, сбое сервера или связи; остальное не изменится
-    if (n >= RETRY.length || (status >= 400 && status < 500 && status !== 429)) throw new ProviderError(message, status);
+    if (n >= retries || (status >= 400 && status < 500 && status !== 429)) throw new ProviderError(message, status);
     await wait(RETRY[n], signal);
   }
 }
@@ -220,7 +220,12 @@ export const shikimoriProvider: MetadataProvider = {
     const params: Record<string, string> = { search: query, limit: '10' };
     if (opts?.adult) params.censored = 'false'; // по умолчанию 18+ скрыто
     const { data } = await call<ListItem[]>(`/api/${endpoint(category)}`, params, opts?.signal);
-    return data.map((it) => toResult(it, category));
+    if (!data.length) return [];
+    // Обычный поиск отдаёт старые постеры, часто заглушки. Настоящие спрашиваем отдельно; не вышло — не беда
+    const type = category === 'anime' ? 'animes' : 'mangas';
+    const fresh = await shikimoriQuery(type, { ids: data.map((it) => it.id).join(',') }, opts?.signal, 0).catch((e: unknown) => { if (isAbort(e)) throw e; return []; });
+    const posters = new Map(fresh.map((n) => [n.id, n.posterUrl]));
+    return data.map((it) => { const r = toResult(it, category); return { ...r, posterUrl: posters.get(it.id) ?? r.posterUrl }; });
   },
 
   /** Жанры и описание есть только в карточке тайтла, поэтому догружаем их при выборе результата. */

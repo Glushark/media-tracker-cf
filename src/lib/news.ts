@@ -2,6 +2,7 @@ import type { Category, MediaItem, Release, Season, Status } from '@/types/media
 import { isAbort, ProviderError } from '@/providers/types';
 import { tmdbCollection, tmdbDetail, tmdbMovie, type TmdbDetail, type TmdbSeason } from '@/providers/tmdb';
 import { shikimoriDetail, shikimoriQuery, type ShikiNode } from '@/providers/shikimori';
+import { stalePoster } from './poster';
 import { itemFromResult } from './newItem';
 import { byStory, universeName } from './universe';
 import { hasSeasons, recalc } from './seasons';
@@ -71,7 +72,7 @@ function textId(i: MediaItem): number {
   if (i.external?.source === 'shikimori' && i.external.id) return Number(i.external.id) || 0;
   const byId = /^shikimori-(?:manga|ranobe)-(\d+)$/.exec(i.id)?.[1];
   // Старые карточки без номера: он есть в ссылке на Shikimori или в адресе постера
-  const byLink = /shikimori\.\w+\/(?:mangas|ranobe)\/[a-z]*(\d+)/.exec(i.url ?? '')?.[1] ?? /shikimori\.\w+\/system\/mangas\/\w+\/(\d+)\./.exec(i.posterUrl ?? '')?.[1];
+  const byLink = /shikimori\.\w+\/(?:mangas|ranobe)\/[a-z]*(\d+)/.exec(i.url ?? '')?.[1] ?? /shikimori\.\w+\/(?:system\/mangas\/\w+|uploads\/poster\/mangas)\/(\d+)[./]/.exec(i.posterUrl ?? '')?.[1];
   return Number(byId ?? byLink ?? 0);
 }
 
@@ -117,7 +118,9 @@ export function nextParts(sorted: Part[], stateOf: (p: Part) => State): Part[] {
     break;
   }
   const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
-  const side = sorted.find((p, k) => k > last && !p.main && st[k] === 'none' && (p.release !== 'released' || (p.date ?? '') >= since));
+  // Мини-серия тоже ждёт своей очереди: пока впереди недосмотренный сезон, то, что после него, не предлагаем
+  const barrier = sorted.findIndex((p, k) => k > lastMain && p.main && (st[k] === 'have' || st[k] === 'none'));
+  const side = sorted.find((p, k) => k > last && (barrier < 0 || k < barrier) && !p.main && st[k] === 'none' && (p.release !== 'released' || (p.date ?? '') >= since));
   if (side && (!out.length || byDate(side, out[0]) < 0)) out.push(side);
   return out;
 }
@@ -279,6 +282,9 @@ const refreshAnime = (i: MediaItem, n: ShikiNode): MediaItem => {
   return total === i.progress.total && year === i.year && release === i.release ? i : { ...i, year, release, progress: { ...i.progress, total } };
 };
 
+/** Настоящий постер вместо заглушки или старого адреса. Свои картинки и постеры других каталогов не трогаем. */
+const refreshPoster = (i: MediaItem, n: ShikiNode): MediaItem => (n.posterUrl && n.posterUrl !== i.posterUrl && stalePoster(i.posterUrl) ? { ...i, posterUrl: n.posterUrl } : i);
+
 /* ---------- проверка ---------- */
 
 interface Options {
@@ -334,7 +340,7 @@ async function checkTmdb({ getItems, transform, signal, onProgress }: Options): 
 }
 
 /** Что мы уже знаем о тайтле Shikimori: франшиза, дата, побочное ли. Меняется редко, поэтому храним и не переспрашиваем. */
-interface Known { f?: string; d?: string; s?: 1; day: number }
+interface Known { f?: string; d?: string; s?: 1; /** Постера нет и в каталоге: каждый день не спрашиваем */ p?: 1; day: number }
 const KNOWN_KEY = 'mediatracker.shiki';
 const loadKnown = (): Record<string, Known> => { try { return JSON.parse(localStorage.getItem(KNOWN_KEY) ?? '{}') as Record<string, Known>; } catch { return {}; } };
 
@@ -347,15 +353,21 @@ async function checkAnime({ getItems, transform, signal, onProgress }: Options):
   const patches: Patches = new Map();
 
   // Спрашиваем о новых, о невышедших (у них меняются серии и статус) и раз в неделю об одиночках: у них могла появиться франшиза
-  const ask = [...byKey].filter(([k, i]) => { const n = known[k]; return !n || !n.d || i.release !== 'released' || (!n.f && day - n.day >= 7); }).map(([k]) => k);
+  // и о тех, у кого вместо постера заглушка или старый адрес
+  const needsPoster = (k: string, i: MediaItem) => stalePoster(i.posterUrl) && (k[0] === 'm' || k === `a${shikiIds(i)[0]}`);
+  const ask = [...byKey].filter(([k, i]) => { const n = known[k]; return !n || (needsPoster(k, i) && (!n.p || day - n.day >= 7)) || !n.d || i.release !== 'released' || (!n.f && day - n.day >= 7); }).map(([k]) => k);
   const groups = [...chunks(ask.filter((k) => k[0] === 'a'), 50), ...chunks(ask.filter((k) => k[0] === 'm'), 50)];
   for (const [n, keys] of groups.entries()) {
     const type = keys[0][0] === 'a' ? 'animes' : 'mangas';
     for (const node of await shikimoriQuery(type, { ids: keys.map((k) => k.slice(1)).join(',') }, signal)) {
       const key = `${keys[0][0]}${node.id}`;
-      known[key] = { f: node.franchise, d: node.date, s: type === 'animes' && isSide(node) ? 1 : undefined, day };
+      known[key] = { f: node.franchise, d: node.date, s: type === 'animes' && isSide(node) ? 1 : undefined, p: node.posterUrl ? undefined : 1, day };
       const i = byKey.get(key);
-      if (i && type === 'animes' && !hasSeasons(i)) patches.set(i.id, (cur) => refreshAnime(cur, node));
+      if (!i) continue;
+      const poster = needsPoster(key, i);
+      const facts = type === 'animes' && !hasSeasons(i);
+      const before = patches.get(i.id);
+      if (poster || facts) patches.set(i.id, (cur) => { const a = before ? before(cur) : cur; const b = facts ? refreshAnime(a, node) : a; return poster ? refreshPoster(b, node) : b; });
     }
     onProgress(((n + 1) / groups.length) * 0.4);
     await sleep(SHIKI_PAUSE, signal);

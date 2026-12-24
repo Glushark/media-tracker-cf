@@ -1,18 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import type { MediaItem } from '@/types/media';
 import { CATEGORIES } from '@/lib/constants';
-import { proxyPoster } from '@/lib/poster';
+import { proxyPoster, realPoster } from '@/lib/poster';
 
 /** Постер из posterUrl, а если его нет или он не загрузился, градиент с первой буквой названия. */
 export function Poster({ item, children, fill, place }: { item: MediaItem; children?: ReactNode; fill?: boolean; place?: number }) {
+  const url = realPoster(item.posterUrl);
   const [tries, setTries] = useState(0);
-  const [prev, setPrev] = useState(item.posterUrl);
-  if (prev !== item.posterUrl) { setPrev(item.posterUrl); setTries(0); }
-  const fallback = proxyPoster(item.posterUrl);
+  const [prev, setPrev] = useState(url);
+  if (prev !== url) { setPrev(url); setTries(0); }
+  const fallback = proxyPoster(url);
   const broken = tries > (fallback ? 1 : 0);
-  const src = tries === 0 ? item.posterUrl : fallback;
+  const src = tries === 0 ? url : fallback;
   const hue = CATEGORIES[item.category].hue + ((item.id.charCodeAt(0) || 0) * 7) % 40;
-  const showImage = !!item.posterUrl && !broken;
+  const showImage = !!url && !broken;
 
   return (
     <div

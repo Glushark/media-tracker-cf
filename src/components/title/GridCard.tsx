@@ -23,6 +23,8 @@ export interface TitleViewProps {
   onToggle?: (id: string) => void;
   /** Номер в порядке просмотра (внутри вселенной) */
   place?: number;
+  /** Короткое название: внутри вселенной её имя и так в заголовке */
+  label?: string;
 }
 
 export const openOnKey = (act: () => void) => (e: KeyboardEvent) => {
@@ -43,7 +45,7 @@ export function Checkbox({ checked }: { checked: boolean }) {
   );
 }
 
-function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, selected, onToggle, place }: TitleViewProps) {
+function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, selected, onToggle, place, label }: TitleViewProps) {
   const p = percent(item);
   const finished = item.status === 'completed' || item.status === 'dropped';
   const act = () => (selectable ? onToggle?.(item.id) : onOpen(item));
@@ -51,6 +53,7 @@ function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, s
     <article
       role="button"
       tabIndex={0}
+      title={label ? item.title : undefined}
       aria-label={`${selectable ? 'Выбрать' : 'Открыть'}: ${item.title}`}
       aria-pressed={selectable ? !!selected : undefined}
       onClick={act}
@@ -78,7 +81,7 @@ function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, s
         {selectable && <div className="absolute bottom-3 right-2"><Checkbox checked={!!selected} /></div>}
       </Poster>
       <div className="flex flex-col gap-1.5 px-1">
-        <h3 className="line-clamp-2 text-[14px] font-semibold leading-snug">{item.title}</h3>
+        <h3 className="line-clamp-2 text-[14px] font-semibold leading-snug">{label ?? item.title}</h3>
         <SeasonDots item={item} />
       </div>
       {/* Прижато к низу и всегда одной высоты: серии, статус и кнопки соседних карточек стоят вровень */}
