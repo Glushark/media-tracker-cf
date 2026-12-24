@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export const inputCls =
@@ -23,20 +24,27 @@ interface Props {
   footer?: ReactNode;
 }
 
-/** На телефоне выезжает снизу шторкой, на десктопе по центру. Закрывается по Esc и клику на фон. */
+/** Открытые окна: Esc закрывает только верхнее */
+const stack: symbol[] = [];
+
+/** На телефоне выезжает снизу шторкой, на десктопе по центру. Закрывается по Esc и клику на фон.
+ * Живёт в body: внутри страницы с анимацией встало бы относительно неё, а не экрана. Открытое позже лежит выше. */
 export function Modal({ title, onClose, children, footer }: Props) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const me = Symbol();
+    stack.push(me);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && stack[stack.length - 1] === me) onClose(); };
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       window.removeEventListener('keydown', onKey);
+      stack.splice(stack.indexOf(me), 1);
       document.body.style.overflow = prev;
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div
@@ -50,6 +58,7 @@ export function Modal({ title, onClose, children, footer }: Props) {
         <div className="modal-scroll flex flex-col gap-4 overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex items-center gap-2 px-5 pb-4 pt-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

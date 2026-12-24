@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Minus, Plus, Search, Trash2 } from 'lucide-react';
 import type { Category, MediaItem, Release, Season, Status } from '@/types/media';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, STATUSES, STATUS_KEYS } from '@/lib/constants';
-import { newId } from '@/lib/progress';
+import { newId, today } from '@/lib/progress';
+import { itemAbout } from '@/lib/about';
 import { aggregate, recalc } from '@/lib/seasons';
 import { mergeTags, normalizeTaxonomy } from '@/lib/taxonomy';
 import { plannedSeasons, splitBySeasons, tmdbId } from '@/lib/tmdbEnrich';
@@ -104,6 +105,18 @@ interface Props {
   onClose: () => void;
 }
 
+/** Описание сверху, но коротко: форма под ним должна остаться под рукой. */
+function Description({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > 220;
+  return (
+    <div className="flex flex-col items-start gap-1.5 rounded-lg bg-surface2 p-3 text-[13px] leading-relaxed">
+      <p className={`whitespace-pre-line ${all || !long ? '' : 'line-clamp-3'}`}>{text}</p>
+      {long && <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="text-accent">{all ? 'Свернуть' : 'Читать полностью'}</button>}
+    </div>
+  );
+}
+
 export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem, onOpenUniverse, onSave, onDelete, onClose }: Props) {
   const editing = !!item;
   const [f, setF] = useState<Form>(() => (item ? fromItem(item) : EMPTY));
@@ -117,6 +130,18 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
+
+  // У тайтлов из старого импорта нет описания и жанров: подтягиваем при открытии, в карточку попадут при сохранении
+  useEffect(() => {
+    if (!item || item.description) return;
+    const ctrl = new AbortController();
+    itemAbout(item, ctrl.signal).then((a) => {
+      if (!a) return;
+      const tx = normalizeTaxonomy(a.genres);
+      setF((p) => ({ ...p, description: p.description || (a.description ?? ''), ...(p.genres.length ? {} : { genres: tx.genres, tags: mergeTags(p.tags, tx.tags) }) }));
+    }).catch(() => { /* каталог недоступен: карточка полезна и без описания */ });
+    return () => ctrl.abort();
+  }, [item]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
   const cat = CATEGORIES[f.category];
@@ -260,6 +285,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
       notes: f.notes.trim(),
       startedAt,
       finishedAt,
+      log: item?.log,
       createdAt: item?.createdAt ?? now,
       updatedAt: now,
       external: f.external,
@@ -310,6 +336,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
           </button>
         </div>
       )}
+      {f.description && <Description text={f.description} />}
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
           <Field label="Название" htmlFor="f-title">
@@ -393,6 +420,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
         </Field>
         <Field label="Завершено" htmlFor="f-end">
           <input id="f-end" disabled={hasSeasons} type="date" className={inputCls} value={f.finishedAt} onChange={(e) => set('finishedAt', e.target.value)} />
+          {!hasSeasons && f.status === 'completed' && !f.finishedAt && <button type="button" onClick={() => set('finishedAt', today())} className="self-start text-[13px] text-accent">{f.category === 'book' || f.category === 'manga' ? 'Дочитал сегодня' : 'Досмотрел сегодня'}</button>}
         </Field>
       </div>
 
@@ -487,7 +515,6 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
         <textarea id="f-notes" rows={3} className={`${inputCls} h-auto resize-y py-2`} value={f.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Личный отзыв, впечатления" />
       </Field>
 
-      {f.description && <div className="rounded-lg bg-surface2 p-3 text-[13px] text-muted">{f.description}</div>}
       {err && <div role="alert" className="text-[13px] font-medium" style={{ color: 'var(--s-dropped)' }}>{err}</div>}
     </Modal>
   );

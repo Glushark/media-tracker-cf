@@ -6,6 +6,7 @@ import { fmtHours, progressText } from '@/lib/progress';
 import { computeStats } from '@/lib/stats';
 import type { NewsApi } from '@/hooks/useNews';
 import { News } from './News';
+import { Habits } from './Habits';
 import { ActionLink } from '../title/ActionLink';
 import { Poster } from '../title/Poster';
 import { ProgressBar } from '../title/ProgressBar';
@@ -90,9 +91,10 @@ interface Props {
   onStep: (id: string, dir: 1 | -1) => void;
   onBegin: (id: string) => void;
   onOpenLibrary: () => void;
+  onOpen: (item: MediaItem) => void;
 }
 
-export function Dashboard({ items, news, onStep, onBegin, onOpenLibrary }: Props) {
+export function Dashboard({ items, news, onStep, onBegin, onOpenLibrary, onOpen }: Props) {
   const [tab, setTabState] = useState<Tab>(loadTab);
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -129,7 +131,7 @@ export function Dashboard({ items, news, onStep, onBegin, onOpenLibrary }: Props
         <Stat label="Потрачено" value={fmtHours(st.minutes)} sub="оценка по длительности" icon={<Clock size={14} />} />
       </div>
 
-      <News api={news} items={items} tab={tab} />
+      <News api={news} items={items} tab={tab} onOpen={onOpen} />
 
       <section>
         <div className="mb-3 flex items-baseline justify-between">
@@ -174,6 +176,8 @@ export function Dashboard({ items, news, onStep, onBegin, onOpenLibrary }: Props
           </div>
         )}
       </section>
+
+      <Habits items={scope} />
 
       <div className={`grid gap-3 ${tab === 'all' ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
         {tab === 'all' && (

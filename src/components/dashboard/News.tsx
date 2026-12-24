@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Check, Plus, X } from 'lucide-react';
 import type { Category, MediaItem } from '@/types/media';
 import type { NewsApi } from '@/hooks/useNews';
@@ -11,7 +10,7 @@ const LIMIT = 4;
 const reason = (n: NewsItem) => (n.type === 'season' ? 'Следующий сезон того, что вы досмотрели' : `${n.type === 'movie' ? 'Та же серия' : 'Та же франшиза'}: ${n.sourceTitle}`);
 
 /** Следующие части того, что досмотрено. Ничего не добавляется без кнопки «В планы». */
-export function News({ api, items, tab }: { api: NewsApi; items: MediaItem[]; tab: Category | 'all' }) {
+export function News({ api, items, tab, onOpen }: { api: NewsApi; items: MediaItem[]; tab: Category | 'all'; onOpen: (item: MediaItem) => void }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<NewsItem | null>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -61,8 +60,7 @@ export function News({ api, items, tab }: { api: NewsApi; items: MediaItem[]; ta
       {list.length > LIMIT && (
         <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-[13px] text-accent">{all ? 'Свернуть' : `Показать ещё ${list.length - LIMIT}`}</button>
       )}
-      {/* В body: у страницы есть анимация появления, и внутри неё окно встало бы относительно страницы, а не экрана */}
-      {open && createPortal(<Franchise news={open} rows={api.family(open)} api={api} onClose={close} />, document.body)}
+      {open && <Franchise news={open} rows={api.family(open)} items={items} api={api} onOpen={onOpen} onClose={close} />}
     </section>
   );
 }

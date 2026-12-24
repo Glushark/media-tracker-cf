@@ -132,10 +132,13 @@ export interface ShikiNode {
   release?: Release;
   posterUrl?: string;
   url?: string;
+  /** Только если просили (withGenres) */
+  genres?: string[];
 }
 interface RawNode {
   id: string; name: string; russian?: string | null; kind?: string | null; duration?: number | null; franchise?: string | null; status?: string | null;
   episodes?: number | null; chapters?: number | null; url?: string | null; airedOn?: { date?: string | null; year?: number | null } | null; poster?: { main2xUrl?: string | null } | null;
+  genres?: { name: string; russian?: string | null }[] | null;
 }
 
 const wait = (ms: number, signal?: AbortSignal) =>
@@ -147,9 +150,9 @@ const wait = (ms: number, signal?: AbortSignal) =>
 const RETRY = [4000, 12000, 30000];
 
 /** До 50 тайтлов по условиям (ids, franchise, kind, page). Значения только из каталога, не из ввода. */
-export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<string, string | number>, signal?: AbortSignal, retries = RETRY.length): Promise<ShikiNode[]> {
+export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<string, string | number>, signal?: AbortSignal, retries = RETRY.length, withGenres = false): Promise<ShikiNode[]> {
   const list = Object.entries(args).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
-  const query = `{ ${type}(${list}, limit: 50, censored: false, order: id) { id name russian kind franchise status ${type === 'animes' ? 'duration episodes' : 'chapters'} url airedOn { date year } poster { main2xUrl } } }`;
+  const query = `{ ${type}(${list}, limit: 50, censored: false, order: id) { id name russian kind franchise status ${type === 'animes' ? 'duration episodes' : 'chapters'} url airedOn { date year } poster { main2xUrl }${withGenres ? ' genres { name russian }' : ''} } }`;
   for (let n = 0; ; n++) {
     let status = 0;
     let message = 'Не удалось связаться с Shikimori.';
@@ -173,6 +176,7 @@ export async function shikimoriQuery(type: 'animes' | 'mangas', args: Record<str
           release: releaseOf(x.status),
           posterUrl: x.poster?.main2xUrl ?? undefined,
           url: x.url ?? undefined,
+          ...(x.genres ? { genres: x.genres.map((g) => g.russian || g.name) } : {}),
         }));
       }
       message = status === 429 ? 'Shikimori просит подождать. Попробуйте через пару минут.' : `Shikimori ответил ошибкой ${status}.`;

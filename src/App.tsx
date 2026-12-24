@@ -78,7 +78,7 @@ export default function App() {
   return (
     <Shell route={route} news={news} onNavigate={navigate} onAdd={() => setModal({ kind: 'title' })} onData={() => setModal({ kind: 'data' })} onTheme={() => setModal({ kind: 'theme' })}>
       {route === 'dashboard' ? (
-        <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
+        <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} onOpen={openTitle} />
       ) : (
         <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} news={news} openUniverse={openUniverse} onOpen={openTitle} />
       )}

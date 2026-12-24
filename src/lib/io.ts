@@ -85,6 +85,11 @@ function parseSeasons(v: unknown): Season[] | undefined {
   return out.length ? out : undefined;
 }
 
+function parseLog(v: unknown): MediaItem['log'] {
+  const rows = isObj(v) ? Object.entries(v).filter(([k, n]) => /^\d{4}-\d{2}$/.test(k) && (numOrNull(n) ?? 0) > 0) : [];
+  return rows.length ? Object.fromEntries(rows.map(([k, n]) => [k, Number(n)])) : undefined;
+}
+
 export type ImportSource = 'native' | 'shikimori';
 
 export function parseImport(text: string): { items: MediaItem[]; skipped: number; source: ImportSource } {
@@ -145,6 +150,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       },
       score: score == null ? null : Math.min(10, Math.max(0.5, Math.round(score * 2) / 2)),
       notes: str(r.notes),
+      log: parseLog(r.log),
       startedAt: str(r.startedAt) || null,
       finishedAt: str(r.finishedAt) || null,
       createdAt: numOrNull(r.createdAt) ?? updatedAt,

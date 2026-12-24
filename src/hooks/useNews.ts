@@ -54,8 +54,8 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
 
   const family = useCallback((n: NewsItem) => familyRows(state, items, n), [state, items]);
 
-  /** Добавить в планы. universe — куда положить; если не задана, берётся у карточки-повода. */
-  const accept = useCallback(async (p: Part, sourceId?: string, universe?: string) => {
+  /** Добавить в планы. universe — куда положить; если не задана, берётся у карточки-повода. Отвечает, получилось ли. */
+  const accept = useCallback(async (p: Part, sourceId?: string, universe?: string): Promise<boolean> => {
     setBusy((b) => new Set(b).add(p.key));
     setError('');
     try {
@@ -64,8 +64,10 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
         const show = find(p.itemId);
         if (show) save(addSeasons(show, p));
       } else save(await itemFromPart(p, universe ?? find(sourceId)?.universe));
+      return true;
     } catch (e) {
       setError(`Не удалось добавить «${p.title}». ${e instanceof Error ? e.message : ''}`);
+      return false;
     } finally {
       setBusy((b) => { const x = new Set(b); x.delete(p.key); return x; });
     }

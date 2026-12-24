@@ -46,6 +46,14 @@ function advance<T extends Trackable>(t: T, step: number, dir: 1 | -1): T {
   return { ...t, progress: { ...t.progress, current }, ...patch };
 }
 
+/** Записывает отмеченное в текущий месяц. Минус снимает только то, что в этом месяце и записано. */
+export function addToLog(log: MediaItem['log'], units: number, month = today().slice(0, 7)): MediaItem['log'] {
+  const value = Math.max(0, (log?.[month] ?? 0) + units);
+  const { [month]: _, ...rest } = log ?? {};
+  const next = value ? { ...rest, [month]: value } : rest;
+  return Object.keys(next).length ? next : undefined;
+}
+
 /** «+1 серия» или «−». У тайтла с сезонами меняется текущий сезон, общий прогресс пересчитывается. */
 export function applyDelta(item: MediaItem, dir: 1 | -1): MediaItem {
   const step = CATEGORIES[item.category].step;
@@ -54,10 +62,10 @@ export function applyDelta(item: MediaItem, dir: 1 | -1): MediaItem {
     const idx = currentSeasonIndex(item);
     const next = advance(seasons[idx], step, dir);
     if (next === seasons[idx]) return item;
-    return recalc({ ...item, seasons: seasons.map((s, i) => (i === idx ? next : s)), updatedAt: Date.now() });
+    return recalc({ ...item, seasons: seasons.map((s, i) => (i === idx ? next : s)), log: addToLog(item.log, next.progress.current - seasons[idx].progress.current), updatedAt: Date.now() });
   }
   const next = advance(item, step, dir);
-  return next === item ? item : { ...next, updatedAt: Date.now() };
+  return next === item ? item : { ...next, log: addToLog(item.log, next.progress.current - item.progress.current), updatedAt: Date.now() };
 }
 
 /** «Начать смотреть/читать»: тайтл (или его текущий сезон) переходит в «В процессе» и получает дату начала. */
