@@ -10,11 +10,12 @@ interface Deps {
   save: (item: MediaItem) => void;
 }
 
-/** Проверка новинок: сама раз в сутки, когда открыто приложение, или по кнопке. */
+/** Проверка каталогов и новинки: сама раз в сутки, когда открыто приложение, или по кнопке. */
 export function useNews({ items, ready, getItems, transform, save }: Deps) {
   const [state, setState] = useState(loadNews);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [checkError, setCheckError] = useState('');
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const running = useRef<AbortController | null>(null);
 
@@ -23,14 +24,14 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
     const ctrl = new AbortController();
     running.current = ctrl;
     setProgress(0);
-    setError('');
+    setCheckError('');
     try {
       const res = await checkNews({ getItems, transform, signal: ctrl.signal, onProgress: setProgress }, loadNews().families);
       // При сбое время не запоминаем: попробуем ещё раз при следующем открытии
       const next = { checkedAt: res.errors.length ? loadNews().checkedAt : Date.now(), families: res.families };
       saveNews(next);
       setState(next);
-      setError(res.errors.join(' '));
+      setCheckError(res.errors.join(' '));
     } catch { /* остановлено */ } finally {
       running.current = null;
       setProgress(null);
@@ -75,6 +76,6 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
     transform((all) => all.map((i) => (i.id === holderId ? { ...i, newsSkip: [...new Set([...(i.newsSkip ?? []), p.key])], updatedAt: i.updatedAt + 1 } : i)));
   }, [transform]);
 
-  return { news, checkedAt: state.checkedAt, progress, error, busy, check, accept, skip, family };
+  return { news, checkedAt: state.checkedAt, progress, error, checkError, busy, check, accept, skip, family };
 }
 export type NewsApi = ReturnType<typeof useNews>;

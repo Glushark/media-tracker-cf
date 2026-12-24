@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Plus, RefreshCw, X } from 'lucide-react';
+import { Check, Plus, X } from 'lucide-react';
 import type { Category, MediaItem } from '@/types/media';
 import type { NewsApi } from '@/hooks/useNews';
 import { partWhen, type NewsItem } from '@/lib/news';
@@ -24,11 +24,7 @@ export function News({ api, items, tab }: { api: NewsApi; items: MediaItem[]; ta
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 className="font-display text-[15px]">Новинки{list.length > 0 && <span className="tnum font-sans text-[13px] font-normal text-muted"> · {list.length}</span>}</h2>
-        <span className="ml-auto text-[12px] text-muted">{!checking && api.checkedAt ? `Проверено ${relDate(api.checkedAt)}` : ''}</span>
-        <button type="button" disabled={checking} onClick={() => void api.check()} className="neon neon-sm btn-white press inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold disabled:opacity-70">
-          <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
-          <span className="tnum" aria-live="polite">{checking ? `Проверяю… ${Math.round((api.progress ?? 0) * 100)}%` : 'Проверить'}</span>
-        </button>
+        <span className="ml-auto text-[12px] text-muted">{checking ? 'Обновляю…' : api.checkedAt ? `Обновлено ${relDate(api.checkedAt)}` : ''}</span>
       </div>
       {api.error && <div role="alert" className="mb-3 text-[13px]" style={{ color: 'var(--s-dropped)' }}>{api.error}</div>}
       {list.length === 0 ? (

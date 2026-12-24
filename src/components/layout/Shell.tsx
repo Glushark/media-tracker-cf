@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
+import type { NewsApi } from '@/hooks/useNews';
 import { ArrowUpDown, LayoutDashboard, Library, Palette, Plus, type LucideIcon } from 'lucide-react';
+import { RefreshButton } from './RefreshButton';
+import { ToTop } from './ToTop';
 
 export type Route = 'dashboard' | 'library';
 
@@ -10,8 +13,8 @@ const NAV: { key: Route; label: string; Icon: LucideIcon }[] = [
 
 interface Props {
   route: Route;
-  /** Сколько новинок ждёт решения: число у «Дашборда» */
-  newsCount: number;
+  /** Проверка каталогов: кнопка «Обновить» и число новинок у «Дашборда» */
+  news: NewsApi;
   onNavigate: (r: Route) => void;
   onAdd: () => void;
   onData: () => void;
@@ -24,7 +27,8 @@ const NewsBadge = ({ n }: { n: number }) => (
 );
 
 /** Сайдбар на десктопе, нижняя навигация на телефоне. */
-export function Shell({ route, newsCount, onNavigate, onAdd, onData, onTheme, children }: Props) {
+export function Shell({ route, news, onNavigate, onAdd, onData, onTheme, children }: Props) {
+  const newsCount = news.news.length;
   return (
     <div className="mx-auto min-h-screen max-w-[1500px] px-4 lg:grid lg:grid-cols-[220px_1fr] lg:gap-8">
       <aside className="sticky top-0 hidden h-screen flex-col gap-6 py-6 lg:flex">
@@ -45,6 +49,7 @@ export function Shell({ route, newsCount, onNavigate, onAdd, onData, onTheme, ch
             </button>
           ))}
         </nav>
+        <ToTop className="mt-auto flex h-10 px-3 text-left" />
       </aside>
 
       <main className="min-w-0 pb-28 pt-4 lg:py-6">
@@ -62,6 +67,7 @@ export function Shell({ route, newsCount, onNavigate, onAdd, onData, onTheme, ch
             >
               <Palette size={16} />
             </button>
+            <RefreshButton api={news} />
             <button
               className="neon neon-sm neon-btn press inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-semibold sm:px-4"
               onClick={onData}
@@ -70,15 +76,17 @@ export function Shell({ route, newsCount, onNavigate, onAdd, onData, onTheme, ch
               <ArrowUpDown size={16} />
               <span className="hidden sm:inline">Данные</span>
             </button>
-            <button className="neon neon-sm neon-btn press inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-[14px] font-semibold" onClick={onAdd}>
+            <button className="neon neon-sm neon-btn press inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-semibold sm:px-4" onClick={onAdd} aria-label="Добавить">
               <Plus size={16} strokeWidth={2.6} />
-              Добавить
+              <span className="hidden sm:inline">Добавить</span>
             </button>
           </div>
         </header>
+        {news.checkError && <div role="alert" className="mb-4 text-[13px]" style={{ color: 'var(--s-dropped)' }}>Обновилось не всё. {news.checkError}</div>}
         {children}
       </main>
 
+      <ToTop className="fixed bottom-24 left-4 z-30 inline-flex h-10 bg-panel px-3 text-[13px] lg:hidden" />
       <nav
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 border-t bg-panel/90 backdrop-blur-md lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)', borderColor: 'var(--accent)', boxShadow: '0 -1px 3px var(--accent), 0 -4px 16px -2px var(--glow), 0 -10px 30px -8px var(--glow2)' }}

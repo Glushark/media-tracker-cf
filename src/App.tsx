@@ -76,7 +76,7 @@ export default function App() {
   if (!ready) return null;
 
   return (
-    <Shell route={route} newsCount={news.news.length} onNavigate={navigate} onAdd={() => setModal({ kind: 'title' })} onData={() => setModal({ kind: 'data' })} onTheme={() => setModal({ kind: 'theme' })}>
+    <Shell route={route} news={news} onNavigate={navigate} onAdd={() => setModal({ kind: 'title' })} onData={() => setModal({ kind: 'data' })} onTheme={() => setModal({ kind: 'theme' })}>
       {route === 'dashboard' ? (
         <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} />
       ) : (
