@@ -93,6 +93,8 @@ function cleanUrl(raw: string): string | null {
 
 interface Props {
   item?: MediaItem;
+  /** Новый тайтл с готовым названием: сразу ищем его в каталоге */
+  draft?: { title: string; category?: Category };
   /** Теги, которые уже есть в библиотеке (для подсказок) */
   knownTags: string[];
   /** Уже заведённые вселенные (для подсказок) */
@@ -117,9 +119,9 @@ function Description({ text }: { text: string }) {
   );
 }
 
-export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem, onOpenUniverse, onSave, onDelete, onClose }: Props) {
+export function TitleModal({ item, draft, knownTags, knownUniverses, items, onOpenItem, onOpenUniverse, onSave, onDelete, onClose }: Props) {
   const editing = !!item;
-  const [f, setF] = useState<Form>(() => (item ? fromItem(item) : EMPTY));
+  const [f, setF] = useState<Form>(() => (item ? fromItem(item) : { ...EMPTY, title: draft?.title ?? '', category: draft?.category ?? EMPTY.category }));
   const [err, setErr] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [results, setResults] = useState<MetadataResult[] | null>(null);
@@ -129,7 +131,11 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
   const [adult, setAdult] = useState(readAdult);
   const abort = useRef<AbortController | null>(null);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => {
+    if (draft) void search();
+    return () => abort.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // У тайтлов из старого импорта нет описания и жанров: подтягиваем при открытии, в карточку попадут при сохранении
   useEffect(() => {
@@ -152,7 +158,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
     try { localStorage.setItem(ADULT_KEY, v ? '1' : '0'); } catch { /* не критично */ }
   };
 
-  async function search() {
+  async function search(category = f.category) {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
@@ -160,14 +166,14 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
     setSearchErr('');
     setResults(null);
     try {
-      const out = await searchCatalog(f.title.trim(), f.category, { signal: ctrl.signal, adult });
+      const out = await searchCatalog(f.title.trim(), category, { signal: ctrl.signal, adult });
       setResults(out.results);
       setSource(out.source);
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
       setSearchErr(e instanceof ProviderError ? e.message : 'Не удалось выполнить поиск. Проверьте соединение или заполните поля вручную.');
     } finally {
-      setSearching(false);
+      if (abort.current === ctrl) setSearching(false);
     }
   }
 
@@ -393,7 +399,13 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
         )}
 
         <Field label="Категория" htmlFor="f-cat">
-          <select id="f-cat" className={inputCls} value={f.category} onChange={(e) => { set('category', e.target.value as Category); setResults(null); }}>
+          <select id="f-cat" className={inputCls} value={f.category} onChange={(e) => {
+            const next = e.target.value as Category;
+            set('category', next);
+            setResults(null);
+            // Название пришло готовым, но каталог не тот: ищем в новом, пока ничего не выбрано
+            if (draft && f.external?.source === 'manual' && f.title.trim().length > 1) void search(next);
+          }}>
             {CATEGORY_KEYS.map((k) => <option key={k} value={k}>{CATEGORIES[k].label}</option>)}
           </select>
         </Field>

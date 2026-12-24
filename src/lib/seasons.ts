@@ -1,5 +1,6 @@
 import type { MediaItem, Progress, Release, Season, Status } from '@/types/media';
 import { isCatalogUrl, mazkodiUrl } from './mazkodi';
+import { readWatchPlace } from './watchPlace';
 import { shikiIds } from './shikiIds';
 
 /*
@@ -87,7 +88,7 @@ export function currentSeasonIndex(item: MediaItem): number {
 export function activeUrl(item: MediaItem): string | undefined {
   const t = hasSeasons(item) ? item.seasons?.[currentSeasonIndex(item)] : item;
   const own = t?.url ?? item.url;
-  if (!t || item.category !== 'anime' || !isCatalogUrl(own) || (t.release ?? item.release) === 'announced') return own;
+  if (!t || item.category !== 'anime' || !isCatalogUrl(own) || readWatchPlace() === 'catalog' || (t.release ?? item.release) === 'announced') return own;
   const id = shikiIds({ ...item, id: t.id, external: t.external, seasons: undefined })[0];
   const page = hasSeasons(item) ? undefined : item.mazkodiId;
   return page || id ? mazkodiUrl({ own: page, shiki: id }, t.progress.current, t.progress.total) : own;

@@ -20,7 +20,10 @@ export function tmdbId(item: MediaItem): string | null {
 
 const needs = (i: MediaItem) =>
   !i.external?.grouped && !!tmdbId(i) && ((isShow(i) && !hasSeasons(i)) || (i.category === 'movie' && !i.universe));
-export const pendingTmdb = (items: MediaItem[]) => items.filter(needs).length;
+/** Что разбирать: сериалы на сезоны или фильмы по вселенным */
+export type TmdbPart = 'shows' | 'movies';
+const inPart = (part: TmdbPart) => (i: MediaItem) => isShow(i) === (part === 'shows');
+export const pendingTmdb = (items: MediaItem[], part: TmdbPart) => items.filter(needs).filter(inPart(part)).length;
 
 /** Пустые сезоны «В планах» по данным TMDB. */
 export const plannedSeasons = (showId: string, list: TmdbSeason[]): Season[] =>
@@ -69,10 +72,11 @@ interface Options {
   transform: (fn: (items: MediaItem[]) => MediaItem[]) => void;
   onProgress: (s: EnrichState) => void;
   signal: AbortSignal;
+  part: TmdbPart;
 }
 
-export async function enrichTmdb({ getItems, transform, onProgress, signal }: Options): Promise<EnrichState> {
-  const list = getItems().filter(needs);
+export async function enrichTmdb({ getItems, transform, onProgress, signal, part }: Options): Promise<EnrichState> {
+  const list = getItems().filter(needs).filter(inPart(part));
   let grouped = 0;
   let universes = 0;
   let missing = 0;

@@ -23,7 +23,7 @@ export function EnrichBanner({ job, source, onStop, onClose }: Props) {
     text = `${job.stopped ? 'Остановлено' : 'Готово'}. Сериалов разбито на сезоны: ${job.grouped}, фильмов собрано во вселенные: ${job.updated}${job.missing ? `, не найдено: ${job.missing}` : ''}.`;
   } else if (job.state === 'done') {
     text = job.stopped
-      ? `Остановлено. Обновлено: ${job.updated}. Можно продолжить позже через «Данные».`
+      ? `Остановлено. Обновлено: ${job.updated}. Можно продолжить позже через «Настройки».`
       : `Готово. Обновлено: ${job.updated}${job.grouped ? `, объединено в сезоны: ${job.grouped}` : ''}${job.missing ? `, не найдено в базе: ${job.missing}` : ''}.`;
   } else {
     text = job.message;

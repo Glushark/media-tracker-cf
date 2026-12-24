@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MediaItem } from '@/types/media';
+import type { Category, MediaItem } from '@/types/media';
 import { useTitles } from '@/hooks/useTitles';
 import { enrichShikimori, type EnrichState } from '@/lib/enrich';
 import { useNews } from '@/hooks/useNews';
-import { enrichTmdb } from '@/lib/tmdbEnrich';
+import { enrichTmdb, type TmdbPart } from '@/lib/tmdbEnrich';
 import { Shell, type Route } from '@/components/layout/Shell';
 import { EnrichBanner } from '@/components/layout/EnrichBanner';
 import { Dashboard } from '@/components/dashboard/Dashboard';
 import { Library } from '@/components/library/Library';
 import { TitleModal } from '@/components/forms/TitleModal';
-import { DataModal } from '@/components/forms/DataModal';
-import { ThemeModal } from '@/components/forms/ThemeModal';
+import { Settings } from '@/components/settings/Settings';
 import { loadTheme } from '@/lib/theme';
 
-type ModalState = { kind: 'title'; item?: MediaItem } | { kind: 'data' } | { kind: 'theme' } | null;
+type ModalState = { item?: MediaItem; draft?: { title: string; category?: Category } } | null;
 
-const routeFromHash = (): Route => (window.location.hash === '#library' ? 'library' : 'dashboard');
+const routeFromHash = (): Route => (window.location.hash === '#library' ? 'library' : window.location.hash === '#settings' ? 'settings' : 'dashboard');
 
 export default function App() {
   const { items, ready, getItems, step, begin, favorite, save, remove, removeMany, transform, replaceAll } = useTitles();
@@ -39,12 +38,13 @@ export default function App() {
   const knownUniverses = useMemo(() => [...new Set(items.map((i) => i.universe).filter((u): u is string => !!u))].sort((a, b) => a.localeCompare(b, 'ru')), [items]);
 
   const navigate = (r: Route) => {
-    window.location.hash = r === 'library' ? 'library' : '';
+    window.location.hash = r === 'dashboard' ? '' : r;
     setRoute(r);
     window.scrollTo({ top: 0 });
   };
   const closeModal = useCallback(() => setModal(null), []);
-  const openTitle = useCallback((item: MediaItem) => setModal({ kind: 'title', item }), []);
+  const openTitle = useCallback((item: MediaItem) => setModal({ item }), []);
+  const addTitle = useCallback((title: string, category?: Category) => setModal({ draft: { title, category } }), []);
 
   const startEnrich = (opts: { genres: boolean; seasons: boolean }) => {
     abortRef.current?.abort();
@@ -55,13 +55,13 @@ export default function App() {
     void enrichShikimori({ getItems, transform, onProgress: setJob, signal: ctrl.signal, withGenres: opts.genres, withSeasons: opts.seasons }).then(setJob);
   };
 
-  const startTmdb = () => {
+  const startTmdb = (part: TmdbPart) => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setJobSource('TMDB');
     setJob({ state: 'running', phase: 'tmdb', done: 0, total: 0 });
-    void enrichTmdb({ getItems, transform, onProgress: setJob, signal: ctrl.signal }).then(setJob);
+    void enrichTmdb({ getItems, transform, onProgress: setJob, signal: ctrl.signal, part }).then(setJob);
   };
 
   /** Собрать отмеченные тайтлы во вселенную; пустое название убирает их из неё. */
@@ -76,17 +76,20 @@ export default function App() {
   if (!ready) return null;
 
   return (
-    <Shell route={route} news={news} onNavigate={navigate} onAdd={() => setModal({ kind: 'title' })} onData={() => setModal({ kind: 'data' })} onTheme={() => setModal({ kind: 'theme' })}>
+    <Shell route={route} news={news} onNavigate={navigate} onAdd={() => setModal({})}>
       {route === 'dashboard' ? (
         <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} onOpen={openTitle} />
+      ) : route === 'settings' ? (
+        <Settings items={items} theme={theme} busy={job?.state === 'running'} onTheme={setTheme} onApply={replaceAll} onEnrich={startEnrich} onTmdb={startTmdb} onAdd={(title) => addTitle(title, 'anime')} />
       ) : (
-        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} news={news} openUniverse={openUniverse} onOpen={openTitle} />
+        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} news={news} openUniverse={openUniverse} onOpen={openTitle} onAdd={addTitle} />
       )}
 
-      {modal?.kind === 'title' && (
+      {modal && (
         <TitleModal
           key={modal.item?.id ?? 'new'}
           item={modal.item}
+          draft={modal.draft}
           knownTags={knownTags}
           knownUniverses={knownUniverses}
           items={items}
@@ -97,11 +100,6 @@ export default function App() {
           onClose={closeModal}
         />
       )}
-      {modal?.kind === 'data' && (
-        <DataModal items={items} onApply={replaceAll} onEnrich={(opts) => { startEnrich(opts); closeModal(); }} onTmdb={() => { startTmdb(); closeModal(); }} onClose={closeModal} />
-      )}
-
-      {modal?.kind === 'theme' && <ThemeModal theme={theme} onChange={setTheme} onClose={closeModal} />}
 
       <EnrichBanner job={job} source={jobSource} onStop={() => abortRef.current?.abort()} onClose={() => setJob(null)} />
     </Shell>

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, CheckSquare, Eye, EyeOff, LayoutGrid, List, Orbit, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckSquare, Eye, EyeOff, LayoutGrid, List, Orbit, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Category, Release, MediaItem, SortKey } from '@/types/media';
 import { useFilters } from '@/hooks/useFilters';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, SORTS, STATUSES, STATUS_KEYS } from '@/lib/constants';
 import { listUniverses, readUniverseSort, saveUniverseSort, type UniverseSort } from '@/lib/universe';
+import { similarTitles } from '@/lib/similar';
 import type { NewsApi } from '@/hooks/useNews';
 import type { MissingPart } from '@/hooks/useRelated';
 import { Universes } from './Universes';
@@ -36,6 +37,8 @@ interface Props {
   onBegin: (id: string) => void;
   onFavorite: (id: string) => void;
   onOpen: (item: MediaItem) => void;
+  /** Форма нового тайтла с готовым названием */
+  onAdd: (title: string, category?: Category) => void;
   onDeleteMany: (ids: string[]) => void;
   onUniverse: (ids: string[], name: string) => void;
   news: NewsApi;
@@ -43,7 +46,7 @@ interface Props {
   openUniverse: { name: string; at: number } | null;
 }
 
-export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMany, onUniverse, news, openUniverse }: Props) {
+export function Library({ items, onStep, onBegin, onFavorite, onOpen, onAdd, onDeleteMany, onUniverse, news, openUniverse }: Props) {
   const [universeSort, setUniverseSort] = useState<UniverseSort>(readUniverseSort);
   const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items, universeSort);
   const [view, setView] = useState<'grid' | 'list'>('grid');
@@ -122,6 +125,16 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
     setSelected(new Set());
     setConfirm(false);
   };
+
+  // Поиск ничего не дал: предлагаем добавить, но сперва показываем то, что скрыли фильтры или названо похоже
+  const query = filters.q.trim();
+  const nothing = !tiles && shown.length === 0 && query.length > 1;
+  const near = useMemo(() => {
+    if (!nothing) return null;
+    const q = query.toLowerCase();
+    const hidden = items.filter((i) => i.title.toLowerCase().includes(q) || (i.originalTitle ?? '').toLowerCase().includes(q));
+    return { hidden: hidden.length, list: (hidden.length ? hidden : similarTitles(items, query)).slice(0, 6) };
+  }, [nothing, query, items]);
 
   const cardProps = { onStep, onBegin, onFavorite, onOpen, selectable: selectMode, onToggle: toggle };
 
@@ -260,6 +273,25 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onDeleteMa
         <Universes list={tileList} onOpen={(name) => { set('q', ''); set('category', 'all'); set('universe', name); }} />
       ) : current && (shown.length > 0 || related) ? (
         <UniverseView key={current.name} universe={current} items={items} visible={visible} order={filters.sort === 'updated' ? universeSort : null} view={view} related={related} accepts={acceptsMissing} api={news} selected={selected} cardProps={cardProps} />
+      ) : near ? (
+        <div className="flex flex-col gap-4">
+          <div className="glass flex flex-wrap items-center gap-3 rounded-xl border p-4">
+            <div className="min-w-0 flex-1 basis-52">
+              <h2 className="break-words text-[15px] font-semibold">{near.hidden ? `«${query}» есть, но скрыто фильтрами` : `«${query}» пока нет в библиотеке`}</h2>
+              <p className="text-[13px] text-muted">{near.hidden ? `Нашлось без фильтров: ${near.hidden}.` : 'Название подставится само, останется выбрать из каталога.'}</p>
+            </div>
+            {near.hidden > 0 && <button className="neon neon-sm neon-btn press h-10 rounded-lg border px-4 text-[14px] font-semibold" onClick={() => { reset(); set('q', filters.q); }}>Сбросить фильтры</button>}
+            <button className={`neon neon-sm press inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-[14px] font-semibold ${near.hidden ? 'btn-white' : 'neon-btn'}`} onClick={() => onAdd(query, filters.category === 'all' ? undefined : filters.category)}><Plus size={16} />Добавить</button>
+          </div>
+          {near.list.length > 0 && (
+            <>
+              <h3 className="text-[13px] font-semibold text-muted">{near.hidden ? 'Вот оно' : 'Похожее, что у тебя уже есть'}</h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                {near.list.map((i) => <GridCard key={i.id} item={i} selected={false} {...cardProps} selectable={false} />)}
+              </div>
+            </>
+          )}
+        </div>
       ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line p-10 text-center text-muted">
           {items.length === 0 ? 'Библиотека пуста. Нажмите «Добавить» или импортируйте данные.' : 'Ничего не найдено. Измените запрос или сбросьте фильтры.'}

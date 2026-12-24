@@ -26,7 +26,7 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
     running.current = ctrl;
     setProgress(0);
     setCheckError('');
-    // Заодно забираем досмотренное с MAZKODI. Если не вышло, это видно в окне «Данные»
+    // Заодно забираем досмотренное с MAZKODI. Если не вышло, это видно в «Настройках»
     void mazkodi(true).catch(() => {});
     try {
       const res = await checkNews({ getItems, transform, signal: ctrl.signal, onProgress: setProgress }, loadNews().families);

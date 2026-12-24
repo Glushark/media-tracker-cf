@@ -1,20 +1,14 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { Copy, Download, Sparkles } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import type { Category, MediaItem } from '@/types/media';
 import { CATEGORIES, CATEGORY_KEYS } from '@/lib/constants';
 import { buildExport, downloadText, mergeImport, parseImport, type ImportMode } from '@/lib/io';
-import { pendingBrief, pendingDetail, pendingSeasons } from '@/lib/enrich';
-import { pendingTmdb } from '@/lib/tmdbEnrich';
 import { btnMain, Field, inputCls, Modal } from './Modal';
-import { SyncPanel } from './SyncPanel';
 
 interface Props {
+  tab: 'export' | 'import';
   items: MediaItem[];
   onApply: (items: MediaItem[]) => void;
-  /** Запустить фоновое дозаполнение данных из Shikimori */
-  onEnrich: (opts: { genres: boolean; seasons: boolean }) => void;
-  /** Разбить сериалы на сезоны и собрать серии фильмов во вселенные по данным TMDB */
-  onTmdb: () => void;
   onClose: () => void;
 }
 
@@ -30,18 +24,8 @@ function CategoryRow({ cat, count, checked, onChange }: { cat: Category; count: 
 
 const toggleIn = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-export function DataModal({ items, onApply, onEnrich, onTmdb, onClose }: Props) {
-  const [tab, setTab] = useState<'export' | 'import'>('export');
-
-  /* ---------- дозаполнение из Shikimori ---------- */
-  const needBrief = useMemo(() => pendingBrief(items), [items]);
-  const needDetail = useMemo(() => pendingDetail(items), [items]);
-  const needSeasons = useMemo(() => pendingSeasons(items), [items]);
-  const needTmdb = useMemo(() => pendingTmdb(items), [items]);
-  const [withGenres, setWithGenres] = useState(true);
-  const [withSeasons, setWithSeasons] = useState(true);
-  const detailMinutes = Math.max(1, Math.ceil((needDetail * 0.75) / 60));
-
+/** Экспорт списка в файл или импорт из файла. */
+export function DataModal({ tab, items, onApply, onClose }: Props) {
   /* ---------- экспорт ---------- */
   const counts = useMemo(() => {
     const c = Object.fromEntries(CATEGORY_KEYS.map((k) => [k, 0])) as Record<Category, number>;
@@ -106,21 +90,9 @@ export function DataModal({ items, onApply, onEnrich, onTmdb, onClose }: Props) 
   const apply = () => {
     if (!plan) return;
     onApply(plan.items);
-    setDone(`Готово: добавлено ${plan.added}, обновлено ${plan.updated}${mode === 'replace' ? `, удалено ${plan.removed}` : ''}.`);
+    setDone(`Готово: добавлено ${plan.added}, обновлено ${plan.updated}${mode === 'replace' ? `, удалено ${plan.removed}` : ''}.${parsedOk?.source === 'shikimori' ? ' Русские названия и постеры: «Порядок в библиотеке».' : ''}`);
     setText('');
   };
-
-  const tabBtn = (k: 'export' | 'import', label: string) => (
-    <button
-      key={k}
-      role="tab"
-      aria-selected={tab === k}
-      onClick={() => { setTab(k); setMsg(''); }}
-      className={`neon neon-sm press h-9 flex-1 rounded-md border text-[14px] font-semibold ${tab === k ? 'neon-on' : 'text-muted'}`}
-    >
-      {label}
-    </button>
-  );
 
   const footer =
     tab === 'export' ? (
@@ -141,50 +113,7 @@ export function DataModal({ items, onApply, onEnrich, onTmdb, onClose }: Props) 
     );
 
   return (
-    <Modal title="Экспорт и импорт данных" onClose={onClose} footer={footer}>
-      <SyncPanel localCount={items.length} />
-
-      <div className="glass-sm flex gap-1 rounded-lg border p-1" role="tablist">
-        {tabBtn('export', 'Экспорт')}
-        {tabBtn('import', 'Импорт')}
-      </div>
-
-      {(needBrief > 0 || needDetail > 0 || needSeasons > 0) && (
-        <div className="flex flex-col gap-2.5 rounded-lg border border-accent bg-surface2 p-3">
-          <div className="flex items-start gap-2 text-[13px]">
-            <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
-            <span>
-              {needBrief > 0
-                ? `Из Shikimori импортировано ${needBrief} тайтлов без русских названий, постеров и количества серий. Их можно подтянуть автоматически.`
-                : 'Из Shikimori можно подтянуть недостающие данные: сезоны, жанры и описания.'}
-            </span>
-          </div>
-          {(needSeasons > 0 || needBrief > 0) && (
-            <label className="flex cursor-pointer items-start gap-2 text-[13px] text-muted">
-              <input type="checkbox" checked={withSeasons} onChange={(e) => setWithSeasons(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
-              <span>Объединить сезоны одного аниме в одну карточку и добавить недостающие сезоны как «В планах». Около секунды на тайтл, идёт в фоне.</span>
-            </label>
-          )}
-          {needDetail > 0 && (
-            <label className="flex cursor-pointer items-start gap-2 text-[13px] text-muted">
-              <input type="checkbox" checked={withGenres} onChange={(e) => setWithGenres(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
-              <span>Подтянуть жанры и описания тоже. Это медленнее (около {detailMinutes} мин), идёт в фоне, можно остановить и продолжить позже.</span>
-            </label>
-          )}
-          <button className={`${btnMain} self-start`} onClick={() => onEnrich({ genres: needDetail > 0 && withGenres, seasons: (needSeasons > 0 || needBrief > 0) && withSeasons })}>Дополнить данные</button>
-        </div>
-      )}
-
-      {needTmdb > 0 && (
-        <div className="flex flex-col gap-2.5 rounded-lg border border-accent bg-surface2 p-3">
-          <div className="flex items-start gap-2 text-[13px]">
-            <Sparkles size={16} className="mt-0.5 shrink-0 text-accent" />
-            <span>Сериалы можно разбить на сезоны, а серии фильмов собрать во вселенные по данным TMDB. Проверить нужно тайтлов: {needTmdb}. Просмотренные серии разложатся по сезонам по порядку.</span>
-          </div>
-          <button className={`${btnMain} self-start`} onClick={onTmdb}>Разобрать сериалы и фильмы</button>
-        </div>
-      )}
-
+    <Modal title={tab === 'export' ? 'Экспорт' : 'Импорт'} onClose={onClose} footer={footer}>
       {tab === 'export' ? (
         <>
           <div className="flex items-center justify-between">
