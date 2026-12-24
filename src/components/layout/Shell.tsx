@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
 import type { NewsApi } from '@/hooks/useNews';
-import { LayoutDashboard, Library, Plus, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Compass, LayoutDashboard, Library, Plus, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { RefreshButton } from './RefreshButton';
 import { ToTop } from './ToTop';
 
-export type Route = 'dashboard' | 'library' | 'settings';
+export type Route = 'dashboard' | 'library' | 'catalog' | 'settings';
 
-const TITLES: Record<Route, string> = { dashboard: 'Дашборд', library: 'Библиотека', settings: 'Настройки' };
+const TITLES: Record<Route, string> = { dashboard: 'Дашборд', library: 'Библиотека', catalog: 'Каталог', settings: 'Настройки' };
 
 const NAV: { key: Route; label: string; Icon: LucideIcon }[] = [
   { key: 'dashboard', label: 'Дашборд', Icon: LayoutDashboard },
   { key: 'library', label: 'Библиотека', Icon: Library },
+  { key: 'catalog', label: 'Каталог', Icon: Compass },
 ];
 
 interface Props {
@@ -80,14 +81,14 @@ export function Shell({ route, news, onNavigate, onAdd, children }: Props) {
 
       <ToTop className="fixed bottom-24 left-4 z-30 inline-flex h-10 bg-panel px-3 text-[13px] lg:hidden" />
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t bg-panel/90 backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 px-1 border-t bg-panel/90 backdrop-blur-md lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)', borderColor: 'var(--accent)', boxShadow: '0 -1px 3px var(--accent), 0 -4px 16px -2px var(--glow), 0 -10px 30px -8px var(--glow2)' }}
       >
         {NAV.map(({ key, label, Icon }) => (
           <button
             key={key}
             onClick={() => onNavigate(key)}
-            className={`neon neon-sm press ${key === 'library' ? 'order-last ' : ''}m-1.5 flex flex-col items-center gap-1 rounded-lg border py-2 text-[11px] font-semibold ${route === key ? 'neon-on' : 'text-muted'}`}
+            className={`neon neon-sm press m-1.5 mx-1 flex flex-col items-center gap-1 rounded-lg border py-2 text-[11px] font-semibold ${route === key ? 'neon-on' : 'text-muted'}`}
           >
             <span className="relative">
               <Icon size={20} />
@@ -96,7 +97,7 @@ export function Shell({ route, news, onNavigate, onAdd, children }: Props) {
             {label}
           </button>
         ))}
-        <button onClick={onAdd} className="neon neon-sm press m-1.5 flex flex-col items-center gap-1 rounded-lg border py-2 text-[11px] font-semibold text-muted">
+        <button onClick={onAdd} className="neon neon-sm press m-1.5 mx-1 flex flex-col items-center gap-1 rounded-lg border py-2 text-[11px] font-semibold text-muted">
           <Plus size={20} />Добавить
         </button>
       </nav>

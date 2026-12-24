@@ -9,12 +9,13 @@ import { EnrichBanner } from '@/components/layout/EnrichBanner';
 import { Dashboard } from '@/components/dashboard/Dashboard';
 import { Library } from '@/components/library/Library';
 import { TitleModal } from '@/components/forms/TitleModal';
+import { Catalog } from '@/components/catalog/Catalog';
 import { Settings } from '@/components/settings/Settings';
 import { loadTheme } from '@/lib/theme';
 
 type ModalState = { item?: MediaItem; draft?: { title: string; category?: Category } } | null;
 
-const routeFromHash = (): Route => (window.location.hash === '#library' ? 'library' : window.location.hash === '#settings' ? 'settings' : 'dashboard');
+const routeFromHash = (): Route => (['library', 'catalog', 'settings'] as const).find((r) => window.location.hash === `#${r}`) ?? 'dashboard';
 
 export default function App() {
   const { items, ready, getItems, step, begin, favorite, save, remove, removeMany, transform, replaceAll } = useTitles();
@@ -79,6 +80,8 @@ export default function App() {
     <Shell route={route} news={news} onNavigate={navigate} onAdd={() => setModal({})}>
       {route === 'dashboard' ? (
         <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} onOpen={openTitle} />
+      ) : route === 'catalog' ? (
+        <Catalog items={items} onSave={save} onRemove={remove} onOpen={openTitle} />
       ) : route === 'settings' ? (
         <Settings items={items} theme={theme} busy={job?.state === 'running'} onTheme={setTheme} onApply={replaceAll} onEnrich={startEnrich} onTmdb={startTmdb} onAdd={(title) => addTitle(title, 'anime')} />
       ) : (

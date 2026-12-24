@@ -75,7 +75,7 @@ const fromItem = (i: MediaItem): Form => ({
 });
 
 const ADULT_KEY = 'mediatracker.adult';
-const readAdult = (): boolean => {
+export const readAdult = (): boolean => {
   try { return localStorage.getItem(ADULT_KEY) === '1'; } catch { return false; }
 };
 

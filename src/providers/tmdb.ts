@@ -45,6 +45,9 @@ interface SearchHit {
   poster_path?: string | null;
   genre_ids?: number[];
   origin_country?: string[];
+  original_language?: string;
+  vote_average?: number;
+  vote_count?: number;
 }
 
 export interface TmdbSeason { number: number; title: string; episodes: number; year: number | null; date?: string }
@@ -95,6 +98,54 @@ export async function tmdbDetail(id: string, category: Category, signal?: AbortS
 export async function tmdbCollection(id: string, signal?: AbortSignal): Promise<{ id: string; title: string; date?: string; posterUrl?: string }[]> {
   const d = await get<{ parts?: SearchHit[] }>(`/collection/${id}`, {}, signal);
   return (d.parts ?? []).map((p) => ({ id: String(p.id), title: p.title || p.name || p.original_title || '', date: p.release_date || undefined, posterUrl: p.poster_path ? IMG + p.poster_path : undefined }));
+}
+
+/** Страница каталога TMDB по условиям. Аниме отсюда убираем: для него есть свой раздел, а азиатские сериалы живут в дорамах. */
+export async function tmdbDiscover(category: 'movie' | 'series' | 'drama', params: Record<string, string>, signal?: AbortSignal): Promise<{ items: (MetadataResult & { rating: number })[]; pages: number }> {
+  const kind = kindOf(category);
+  const d = await get<{ results: SearchHit[]; total_pages?: number }>(`/discover/${kind}`, {
+    ...params,
+    ...(kind === 'tv' ? { without_genres: '10767,10763,10764,10766' } : {}),
+    ...(category === 'drama' ? { with_origin_country: ASIAN_COUNTRIES.join('|') } : {}),
+  }, signal);
+  const isAnime = (h: SearchHit) => h.original_language === 'ja' && !!h.genre_ids?.includes(16);
+  const isAsian = (h: SearchHit) => !!h.origin_country?.some((c) => ASIAN_COUNTRIES.includes(c));
+  const hits = d.results.filter((h) => !isAnime(h) && !(category === 'series' && isAsian(h)));
+  return {
+    pages: Math.min(d.total_pages ?? 1, 500), // дальше TMDB не отдаёт
+    items: hits.map((h) => ({
+      source: 'tmdb',
+      externalId: String(h.id),
+      url: `https://www.themoviedb.org/${kind}/${h.id}`,
+      title: h.title || h.name || h.original_title || h.original_name || '',
+      originalTitle: h.original_title || h.original_name,
+      year: Number((h.release_date || h.first_air_date || '').slice(0, 4)) || null,
+      posterUrl: h.poster_path ? IMG + h.poster_path : undefined,
+      description: h.overview || undefined,
+      genres: [],
+      total: null,
+      rating: (h.vote_count ?? 0) >= 5 ? h.vote_average ?? 0 : 0,
+    })),
+  };
+}
+
+/** Полная карточка сериала по номеру: жанры, описание и сезоны. */
+export async function tmdbShow(id: string, category: Category, signal?: AbortSignal): Promise<MetadataResult> {
+  const [d, more] = await Promise.all([get<SearchHit & { genres?: { name: string }[] }>(`/tv/${id}`, {}, signal), tmdbDetail(id, category, signal)]);
+  return {
+    source: 'tmdb',
+    externalId: id,
+    url: `https://www.themoviedb.org/tv/${id}`,
+    title: d.name || d.original_name || '',
+    originalTitle: d.original_name,
+    year: Number(d.first_air_date?.slice(0, 4)) || null,
+    posterUrl: d.poster_path ? IMG + d.poster_path : undefined,
+    description: d.overview || undefined,
+    genres: (d.genres ?? []).map((g) => g.name),
+    release: more.release,
+    seasons: more.seasons,
+    total: more.total,
+  };
 }
 
 /** Полная карточка фильма по номеру, без поиска. */

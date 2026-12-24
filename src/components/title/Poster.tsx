@@ -4,7 +4,7 @@ import { CATEGORIES } from '@/lib/constants';
 import { proxyPoster, realPoster } from '@/lib/poster';
 
 /** Постер из posterUrl, а если его нет или он не загрузился, градиент с первой буквой названия. */
-export function Poster({ item, children, fill, place }: { item: MediaItem; children?: ReactNode; fill?: boolean; place?: number }) {
+export function Poster({ item, children, fill, place, bare }: { item: Pick<MediaItem, 'id' | 'title' | 'category' | 'posterUrl'>; children?: ReactNode; fill?: boolean; place?: number; /** Без подписи категории */ bare?: boolean }) {
   const url = realPoster(item.posterUrl);
   const [tries, setTries] = useState(0);
   const [prev, setPrev] = useState(url);
@@ -39,7 +39,7 @@ export function Poster({ item, children, fill, place }: { item: MediaItem; child
         </>
       )}
       <span className="absolute left-2 top-2 flex flex-col items-start gap-1.5">
-        <span className="rounded bg-black/45 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-white">{CATEGORIES[item.category].short}</span>
+        {!bare && <span className="rounded bg-black/45 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-white">{CATEGORIES[item.category].short}</span>}
         {place != null && <span aria-label={`Номер по порядку: ${place}`} className="tnum grid h-7 min-w-7 place-items-center rounded-md bg-accent px-1.5 text-[14px] font-bold text-accentfg">{place}</span>}
       </span>
       {children}
