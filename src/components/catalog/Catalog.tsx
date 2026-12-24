@@ -3,10 +3,11 @@ import { Loader2, Shuffle } from 'lucide-react';
 import type { MediaItem, Status } from '@/types/media';
 import type { NewsApi } from '@/hooks/useNews';
 import { CATALOG_SORTS, CATALOG_TYPES, catalogDetail, catalogPage, genresFor, itemFromCatalog, ownedIndex, surprise, YEAR_OPTIONS, type CatalogEntry, type CatalogQuery, type CatalogSort, type CatalogType } from '@/lib/catalog';
-import { CATEGORIES } from '@/lib/constants';
+import { CATEGORIES, STATUSES } from '@/lib/constants';
 import { isAbort } from '@/providers/types';
 import { Chronology } from '../dashboard/Chronology';
 import { readAdult } from '../forms/TitleModal';
+import { restoreItem, setItemStatus } from '@/lib/progress';
 import { statusWord } from './AddMenu';
 import { CatalogCard } from './CatalogCard';
 import { CatalogModal } from './CatalogModal';
@@ -58,7 +59,7 @@ export function Catalog({ items, onSave, onRemove, onOpen, onBegin, onShow, api 
   const [rolling, setRolling] = useState(false);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
-  const [note, setNote] = useState<{ text: string; undo?: string } | null>(null);
+  const [note, setNote] = useState<{ text: string; undo?: () => void } | null>(null);
 
   const set = (patch: Partial<View>) => {
     const next = { ...view, ...patch };
@@ -137,12 +138,19 @@ export function Catalog({ items, onSave, onRemove, onOpen, onBegin, onShow, api 
       const item = itemFromCatalog(e, full, status);
       setFresh((f) => new Set(f).add(e.key));
       onSave(item);
-      setNote({ text: `«${e.title}» · ${statusWord(status, e.category).toLowerCase()}`, undo: item.id });
+      setNote({ text: `«${e.title}» · ${statusWord(status, e.category).toLowerCase()}`, undo: () => onRemove(item.id) });
     } catch {
       setNote({ text: `Не получилось добавить «${e.title}»: каталог не ответил. Попробуй ещё раз.` });
     } finally {
       setBusy((b) => { const x = new Set(b); x.delete(e.key); return x; });
     }
+  }, [onSave, onRemove]);
+
+  /** Статус своего тайтла, сменённый прямо на карточке. */
+  const change = useCallback((was: MediaItem, status: Status) => {
+    const next = setItemStatus(was, status);
+    onSave(next);
+    setNote({ text: `«${was.title}» · ${STATUSES[status].label.toLowerCase()}`, undo: () => onSave(restoreItem(was, next)) });
   }, [onSave]);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), 7000); return () => clearTimeout(t); }, [note]);
 
@@ -196,7 +204,7 @@ export function Catalog({ items, onSave, onRemove, onOpen, onBegin, onShow, api 
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-        {shown.map(({ entry, item }) => <CatalogCard key={entry.key} entry={entry} owned={item} busy={busy.has(entry.key)} fresh={fresh.has(entry.key)} onAdd={add} onOpen={openEntry} />)}
+        {shown.map(({ entry, item }) => <CatalogCard key={entry.key} entry={entry} owned={item} busy={busy.has(entry.key)} fresh={fresh.has(entry.key)} onAdd={add} onStatus={change} onOpen={openEntry} />)}
       </div>
 
       <div ref={sentinel} className="flex min-h-16 items-center justify-center gap-3 text-[13px] text-muted">
@@ -210,7 +218,7 @@ export function Catalog({ items, onSave, onRemove, onOpen, onBegin, onShow, api 
       {note && (
         <div role="status" className="neon fixed inset-x-4 bottom-24 z-[70] mx-auto flex w-fit max-w-[560px] items-center gap-4 rounded-xl border bg-panel px-4 py-2.5 text-[13px] shadow-lg lg:bottom-6">
           <span className="min-w-0">{note.text}</span>
-          {note.undo && <button type="button" className="h-8 shrink-0 font-semibold text-accent" onClick={() => { onRemove(note.undo as string); setNote(null); }}>Отменить</button>}
+          {note.undo && <button type="button" className="h-8 shrink-0 font-semibold text-accent" onClick={() => { note.undo?.(); setNote(null); }}>Отменить</button>}
         </div>
       )}
     </div>

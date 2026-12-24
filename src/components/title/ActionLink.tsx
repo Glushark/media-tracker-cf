@@ -27,15 +27,17 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const href = activeUrl(item);
 
   const label = finished ? (reading ? 'Перечитать' : 'Пересмотреть') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
+  // В узкой карточке остаётся одно «Продолжить», целиком надпись туда не влезает
+  const [head, tail] = !finished && started ? [label.slice(0, 10), label.slice(10)] : [label, ''];
   const Icon = finished ? ExternalLink : reading ? BookOpen : Play;
 
   const cls = compact
     ? 'neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
-    : `neon neon-sm press inline-flex btn-white ${wide ? 'rounded-lg' : 'rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-1.5 text-[13px] font-semibold`;
+    : `action-link neon neon-sm press inline-flex btn-white ${wide ? 'rounded-lg' : 'rounded-md'} h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap border px-1.5 text-[13px] font-semibold`;
   const content = (
     <>
       <Icon size={compact ? 16 : 15} className="shrink-0" />
-      {!compact && (wide ? <span className="min-w-0 truncate">{label}</span> : label)}
+      {!compact && (wide ? <span className="min-w-0 truncate">{label}</span> : <span className="whitespace-pre">{head}{tail && <span className="action-tail">{tail}</span>}</span>)}
     </>
   );
 

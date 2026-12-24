@@ -399,6 +399,10 @@ h2.font-display {
 /* Метка выхода лежит поверх постера: нужен тёмный фон, чтобы читалась на светлой картинке */
 .on-poster .led-pill { background: rgb(0 0 0 / .68); }
 
+/* «Продолжить просмотр»: в узкой карточке остаётся «Продолжить» */
+.action-link { container-type: inline-size; }
+@container (max-width: 190px) { .action-tail { display: none; } }
+
 /* ---------- каталог ---------- */
 /* Раскрытый список лежит поверх соседних карточек */
 article:has(> * [role='menu']) { z-index: 30; }

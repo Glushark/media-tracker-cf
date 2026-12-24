@@ -125,6 +125,12 @@ export function setItemStatus(item: MediaItem, status: Status): MediaItem {
   });
 }
 
+/** Вернуть карточку как была. Если серий становится меньше, MAZKODI не отметит их снова по своей истории. */
+export function restoreItem(was: MediaItem, from: MediaItem): MediaItem {
+  const now = Date.now();
+  return { ...was, updatedAt: now, ...(was.progress.current < from.progress.current ? { watchedAfter: now } : {}) };
+}
+
 /** Статусы, которые тайтл и правда может принять. С сезонами не всякий: «Запланировано» не выйдет, если один уже досмотрен. */
 export const possibleStatuses = (item: MediaItem): Status[] => (['planned', 'in_progress', 'completed', 'on_hold', 'dropped'] as Status[]).filter((s) => setItemStatus(item, s).status === s);
 

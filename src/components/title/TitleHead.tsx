@@ -3,7 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import type { MediaItem, Status } from '@/types/media';
 import type { SourceLink } from '@/lib/sourceLink';
 import { STATUSES } from '@/lib/constants';
-import { percent, possibleStatuses, progressText, setItemStatus } from '@/lib/progress';
+import { percent, possibleStatuses, progressText, restoreItem, setItemStatus } from '@/lib/progress';
 import { AddMenu } from '../catalog/AddMenu';
 import { ActionLink } from './ActionLink';
 import { Poster } from './Poster';
@@ -25,9 +25,7 @@ export function TitleState({ item, onBegin, onChange }: { item: MediaItem; onBeg
     onChange(next);
   };
   const undo = (was: MediaItem) => {
-    const now = Date.now();
-    // Серий стало меньше: иначе MAZKODI снова отметил бы их по своей истории
-    onChange({ ...was, updatedAt: now, ...(was.progress.current < item.progress.current ? { watchedAfter: now } : {}) });
+    onChange(restoreItem(was, item));
     setLast(null);
   };
   return (
