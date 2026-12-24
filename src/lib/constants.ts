@@ -27,9 +27,9 @@ export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[];
 
 export const STATUSES: Record<Status, { label: string; color: string }> = {
   in_progress: { label: 'В процессе', color: 'var(--s-progress)' },
-  planned: { label: 'В планах', color: 'var(--s-planned)' },
+  planned: { label: 'Запланировано', color: 'var(--s-planned)' },
   completed: { label: 'Завершено', color: 'var(--s-completed)' },
-  on_hold: { label: 'На паузе', color: 'var(--s-hold)' },
+  on_hold: { label: 'Приостановлено', color: 'var(--s-hold)' },
   dropped: { label: 'Брошено', color: 'var(--s-dropped)' },
 };
 

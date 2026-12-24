@@ -31,6 +31,9 @@ const PAGE = 60;
 
 const select = 'neon-field h-9 rounded-md border px-2 text-[13px] text-fg';
 
+/** Куда привести в библиотеке: ко вселенной или к тайтлу. */
+export interface Jump { universe?: string; title?: string; at: number }
+
 interface Props {
   items: MediaItem[];
   onStep: (id: string, dir: 1 | -1) => void;
@@ -42,11 +45,11 @@ interface Props {
   onDeleteMany: (ids: string[]) => void;
   onUniverse: (ids: string[], name: string) => void;
   news: NewsApi;
-  /** Открыть эту вселенную (переход из карточки тайтла). at отличает повторные переходы */
-  openUniverse: { name: string; at: number } | null;
+  /** Открыть эту вселенную или найти этот тайтл (переход из другого места). at отличает повторные переходы */
+  jump: Jump | null;
 }
 
-export function Library({ items, onStep, onBegin, onFavorite, onOpen, onAdd, onDeleteMany, onUniverse, news, openUniverse }: Props) {
+export function Library({ items, onStep, onBegin, onFavorite, onOpen, onAdd, onDeleteMany, onUniverse, news, jump }: Props) {
   const [universeSort, setUniverseSort] = useState<UniverseSort>(readUniverseSort);
   const { filters, set, reset, genres, tags, shown, dirty } = useFilters(items, universeSort);
   const [view, setView] = useState<'grid' | 'list'>('grid');
@@ -89,13 +92,14 @@ export function Library({ items, onStep, onBegin, onFavorite, onOpen, onAdd, onD
   }, [hasMore, limit, view]);
   const universes = useMemo(() => listUniverses(items, universeSort), [items, universeSort]);
   useEffect(() => {
-    if (!openUniverse) return;
-    setByUniverse(true);
+    if (!jump) return;
+    setByUniverse(!!jump.universe);
     setSelectMode(false);
     reset();
-    set('universe', openUniverse.name);
+    if (jump.universe) set('universe', jump.universe);
+    else if (jump.title) set('q', jump.title);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openUniverse]);
+  }, [jump]);
   const current = universes.find((x) => x.name === filters.universe) ?? null;
   // У недостающих частей нет ни статуса, ни оценки, ни тегов: при таких фильтрах их не показываем
   const acceptsMissing = (p: MissingPart) => {

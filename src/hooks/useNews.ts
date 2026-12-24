@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MediaItem } from '@/types/media';
+import type { MediaItem, Status } from '@/types/media';
 import { mazkodi } from '@/data/sync';
+import { putStatus } from '@/lib/progress';
 import { addSeasons, checkNews, familyRows, itemFromPart, loadNews, NEWS_EVERY, saveNews, visibleNews, type NewsItem, type Part } from '@/lib/news';
 
 interface Deps {
@@ -57,16 +58,16 @@ export function useNews({ items, ready, getItems, transform, save }: Deps) {
 
   const family = useCallback((n: NewsItem) => familyRows(state, items, n), [state, items]);
 
-  /** Добавить в планы. universe — куда положить; если не задана, берётся у карточки-повода. Отвечает, получилось ли. */
-  const accept = useCallback(async (p: Part, sourceId?: string, universe?: string): Promise<boolean> => {
+  /** Добавить часть с этим статусом. universe — куда положить; если не задана, берётся у карточки-повода. Отвечает, получилось ли. */
+  const accept = useCallback(async (p: Part, sourceId?: string, universe?: string, status: Status = 'planned'): Promise<boolean> => {
     setBusy((b) => new Set(b).add(p.key));
     setError('');
     try {
       const find = (id?: string) => getItems().find((i) => i.id === id);
       if (p.type === 'season') {
         const show = find(p.itemId);
-        if (show) save(addSeasons(show, p));
-      } else save(await itemFromPart(p, universe ?? find(sourceId)?.universe));
+        if (show) save(addSeasons(show, p, status));
+      } else save(putStatus(await itemFromPart(p, universe ?? find(sourceId)?.universe), status));
       return true;
     } catch (e) {
       setError(`Не удалось добавить «${p.title}». ${e instanceof Error ? e.message : ''}`);

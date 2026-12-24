@@ -1,5 +1,5 @@
 import type { Category, Release } from '@/types/media';
-import { ProviderError, type MetadataProvider, type MetadataResult } from './types';
+import { isAbort, ProviderError, type MetadataProvider, type MetadataResult } from './types';
 
 const BASE = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/w342';
@@ -103,11 +103,21 @@ export async function tmdbCollection(id: string, signal?: AbortSignal): Promise<
 /** Страница каталога TMDB по условиям. Аниме отсюда убираем: для него есть свой раздел, а азиатские сериалы живут в дорамах. */
 export async function tmdbDiscover(category: 'movie' | 'series' | 'drama', params: Record<string, string>, signal?: AbortSignal): Promise<{ items: (MetadataResult & { rating: number })[]; pages: number }> {
   const kind = kindOf(category);
-  const d = await get<{ results: SearchHit[]; total_pages?: number }>(`/discover/${kind}`, {
+  const ask = (extra: Record<string, string>) => get<{ results: SearchHit[]; total_pages?: number }>(`/discover/${kind}`, {
     ...params,
+    ...extra,
     ...(kind === 'tv' ? { without_genres: '10767,10763,10764,10766' } : {}),
     ...(category === 'drama' ? { with_origin_country: ASIAN_COUNTRIES.join('|') } : {}),
   }, signal);
+  const d = await ask({});
+  const name = (h: SearchHit) => h.title || h.name || h.original_title || h.original_name || '';
+  // Русского названия нет, а своё на тайском или китайском: берём английское. Не вышло — остаётся как есть
+  const strange = (s: string) => /[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Common}\p{Script=Inherited}]/u.test(s);
+  const english = new Map<number, string>();
+  if (d.results.some((h) => strange(name(h)))) {
+    const en = await ask({ language: 'en-US' }).catch((e: unknown) => { if (isAbort(e)) throw e; return { results: [] as SearchHit[] }; });
+    en.results.forEach((h) => { if (!strange(name(h))) english.set(h.id, name(h)); });
+  }
   const isAnime = (h: SearchHit) => h.original_language === 'ja' && !!h.genre_ids?.includes(16);
   const isAsian = (h: SearchHit) => !!h.origin_country?.some((c) => ASIAN_COUNTRIES.includes(c));
   const hits = d.results.filter((h) => !isAnime(h) && !(category === 'series' && isAsian(h)));
@@ -117,7 +127,7 @@ export async function tmdbDiscover(category: 'movie' | 'series' | 'drama', param
       source: 'tmdb',
       externalId: String(h.id),
       url: `https://www.themoviedb.org/${kind}/${h.id}`,
-      title: h.title || h.name || h.original_title || h.original_name || '',
+      title: strange(name(h)) ? english.get(h.id) ?? name(h) : name(h),
       originalTitle: h.original_title || h.original_name,
       year: Number((h.release_date || h.first_air_date || '').slice(0, 4)) || null,
       posterUrl: h.poster_path ? IMG + h.poster_path : undefined,

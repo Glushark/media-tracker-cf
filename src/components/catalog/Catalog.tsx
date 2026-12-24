@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Shuffle } from 'lucide-react';
 import type { MediaItem, Status } from '@/types/media';
+import type { NewsApi } from '@/hooks/useNews';
 import { CATALOG_SORTS, CATALOG_TYPES, catalogDetail, catalogPage, genresFor, itemFromCatalog, ownedIndex, surprise, YEAR_OPTIONS, type CatalogEntry, type CatalogQuery, type CatalogSort, type CatalogType } from '@/lib/catalog';
 import { CATEGORIES } from '@/lib/constants';
 import { isAbort } from '@/providers/types';
+import { Chronology } from '../dashboard/Chronology';
 import { readAdult } from '../forms/TitleModal';
 import { statusWord } from './AddMenu';
 import { CatalogCard } from './CatalogCard';
@@ -28,6 +30,8 @@ let kept: Feed | null = null;
 const idOf = (v: View, adult: boolean) => [v.type, v.genre, v.years, v.sort, adult].join('|');
 /** Пауза между страницами: у Shikimori лимит запросов в минуту */
 const GAP = 700;
+/** За сколько пикселей до конца ленты брать следующую страницу */
+const AHEAD = 1200;
 
 const select = 'neon-field h-10 min-w-0 rounded-lg border px-2.5 text-[13px] text-fg';
 
@@ -36,9 +40,13 @@ interface Props {
   onSave: (item: MediaItem) => void;
   onRemove: (id: string) => void;
   onOpen: (item: MediaItem) => void;
+  onBegin: (id: string) => void;
+  /** Перейти в библиотеку к этому тайтлу */
+  onShow: (item: MediaItem) => void;
+  api: NewsApi;
 }
 
-export function Catalog({ items, onSave, onRemove, onOpen }: Props) {
+export function Catalog({ items, onSave, onRemove, onOpen, onBegin, onShow, api }: Props) {
   const [view, setView] = useState<View>(readView);
   const [adult] = useState(readAdult);
   const of = idOf(view, adult);
@@ -46,6 +54,7 @@ export function Catalog({ items, onSave, onRemove, onOpen }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<{ entry: CatalogEntry; again: boolean } | null>(null);
+  const [franchise, setFranchise] = useState<MediaItem | null>(null);
   const [rolling, setRolling] = useState(false);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
@@ -103,17 +112,20 @@ export function Catalog({ items, onSave, onRemove, onOpen }: Props) {
   const shown = view.hide ? rows.filter((r) => !r.item || fresh.has(r.entry.key)) : rows;
 
   const sentinel = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(true);
+  const [near, setNear] = useState(0);
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
-    const io = new IntersectionObserver(([x]) => setNear(x.isIntersecting), { rootMargin: '1200px' });
+    const io = new IntersectionObserver(([x]) => { if (x.isIntersecting) setNear((n) => n + 1); }, { rootMargin: `${AHEAD}px` });
     io.observe(el);
     return () => io.disconnect();
   }, []);
   // Конец ленты рядом — берём следующую страницу. Если всё на странице скрыто, сразу идём дальше
   useEffect(() => {
-    if (near && feed.of === of && feed.more && !loading && !error) void load(feed);
+    if (feed.of !== of || !feed.more || loading || error) return;
+    // Меряем сами: сигнал наблюдателя опаздывает, а в свёрнутом окне не приходит, и лента листала бы себя без конца
+    const top = sentinel.current?.getBoundingClientRect().top ?? Infinity;
+    if (top < window.innerHeight + AHEAD) void load(feed);
   }, [near, feed, of, loading, error, load]);
 
   const add = useCallback(async (e: CatalogEntry, status: Status) => {
@@ -125,7 +137,6 @@ export function Catalog({ items, onSave, onRemove, onOpen }: Props) {
       const item = itemFromCatalog(e, full, status);
       setFresh((f) => new Set(f).add(e.key));
       onSave(item);
-      setOpen(null);
       setNote({ text: `«${e.title}» · ${statusWord(status, e.category).toLowerCase()}`, undo: item.id });
     } catch {
       setNote({ text: `Не получилось добавить «${e.title}»: каталог не ответил. Попробуй ещё раз.` });
@@ -137,10 +148,8 @@ export function Catalog({ items, onSave, onRemove, onOpen }: Props) {
 
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
-  const openEntry = useCallback((e: CatalogEntry) => {
-    const item = ownedRef.current(e);
-    if (item) onOpen(item); else setOpen({ entry: e, again: false });
-  }, [onOpen]);
+  const openEntry = useCallback((entry: CatalogEntry) => setOpen({ entry, again: false }), []);
+  const closeFranchise = useCallback(() => setFranchise(null), []);
 
   const roll = async () => {
     setRolling(true);
@@ -196,7 +205,8 @@ export function Catalog({ items, onSave, onRemove, onOpen }: Props) {
             : !feed.more && (shown.length ? 'Это всё, что нашлось.' : view.hide && rows.length ? 'Всё из этого списка у тебя уже есть.' : 'Ничего не нашлось. Попробуй другой год или жанр.')}
       </div>
 
-      {open && <CatalogModal entry={open.entry} busy={busy.has(open.entry.key)} onAgain={open.again ? () => void roll() : undefined} onAdd={add} onClose={close} />}
+      {open && <CatalogModal entry={open.entry} owned={owned(open.entry)} onBegin={onBegin} onChange={onSave} onShow={onShow} onFranchise={setFranchise} busy={busy.has(open.entry.key)} onAgain={open.again ? () => void roll() : undefined} onAdd={add} onClose={close} />}
+      {franchise && <Chronology seed={franchise} items={items} api={api} onOpen={onOpen} onClose={closeFranchise} />}
       {note && (
         <div role="status" className="neon fixed inset-x-4 bottom-24 z-[70] mx-auto flex w-fit max-w-[560px] items-center gap-4 rounded-xl border bg-panel px-4 py-2.5 text-[13px] shadow-lg lg:bottom-6">
           <span className="min-w-0">{note.text}</span>

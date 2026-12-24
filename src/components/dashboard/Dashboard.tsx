@@ -26,7 +26,7 @@ function Stat({ label, value, sub, icon }: { label: string; value: ReactNode; su
 function BarRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
   return (
     <div className="flex items-center gap-3 text-[13px]">
-      <div className="w-[104px] shrink-0 truncate text-muted">{label}</div>
+      <div className="w-[116px] shrink-0 truncate text-muted">{label}</div>
       <div className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ background: 'color-mix(in srgb, var(--fg) 8%, transparent)' }}>
         <div className="bar h-full rounded-full" style={{ width: `${max ? (value / max) * 100 : 0}%`, background: color }} />
       </div>
@@ -54,7 +54,7 @@ function CategoryBlock({ cat, items, active, onPick }: { cat: Category; items: M
   const count = (f: (i: MediaItem) => boolean) => items.filter(f).length;
   const rows: [string, number, string][] = [
     ['В процессе', count((i) => i.status === 'in_progress'), STATUSES.in_progress.color],
-    ['В планах', count((i) => i.status === 'planned'), STATUSES.planned.color],
+    [STATUSES.planned.label, count((i) => i.status === 'planned'), STATUSES.planned.color],
     ['Заброшено', count((i) => i.status === 'dropped'), STATUSES.dropped.color],
     ['Завершено', count((i) => i.status === 'completed'), STATUSES.completed.color],
     ['Избранных', count((i) => !!i.favorite), 'var(--s-dropped)'],
@@ -126,7 +126,7 @@ export function Dashboard({ items, news, onStep, onBegin, onOpenLibrary, onOpen 
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Тайтлов" value={scope.length} sub={`${st.byStatus.completed} завершено`} icon={<Film size={14} />} />
-        <Stat label="В процессе" value={st.byStatus.in_progress} sub={`${st.byStatus.planned} в планах`} icon={<BookOpen size={14} />} />
+        <Stat label="В процессе" value={st.byStatus.in_progress} sub={`${st.byStatus.planned} запланировано`} icon={<BookOpen size={14} />} />
         <Stat label="Средний балл" value={st.average ? st.average.toFixed(2) : '—'} sub={`по ${st.scored} оценкам`} icon={<Star size={14} />} />
         <Stat label="Потрачено" value={fmtHours(st.minutes)} sub="оценка по длительности" icon={<Clock size={14} />} />
       </div>

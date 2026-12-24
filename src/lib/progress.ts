@@ -87,6 +87,47 @@ export function beginItem(item: MediaItem): MediaItem {
   return { ...item, status: 'in_progress', startedAt: item.startedAt ?? today(), updatedAt: Date.now() };
 }
 
+/** Ставит статус тайтлу или сезону. «Завершено» закрывает все серии, «Запланировано» после завершённого начинает с нуля. */
+export function putStatus<T extends Trackable>(t: T, status: Status): T {
+  if (t.status === status) return t;
+  const { current, total } = t.progress;
+  const next = status === 'completed' ? total ?? current : status === 'planned' && t.status === 'completed' ? 0 : current;
+  return { ...t, status, progress: { ...t.progress, current: next }, finishedAt: null };
+}
+
+/**
+ * Смена статуса кнопкой в окне тайтла. Дату ставим одну: начало, когда тайтл перешёл в «В процессе».
+ * Общий статус тайтла с сезонами считается по ним, поэтому досмотренные сезоны не трогаем, а меняем остальные.
+ */
+export function setItemStatus(item: MediaItem, status: Status): MediaItem {
+  if (item.status === status) return item;
+  if ((item.status === 'planned' || item.status === 'on_hold') && status === 'in_progress') return beginItem(item);
+  const now = Date.now();
+  if (!hasSeasons(item)) {
+    const next = putStatus(item, status);
+    return { ...next, updatedAt: now, ...(next.progress.current < item.progress.current ? { watchedAfter: now } : {}) };
+  }
+  const seasons = item.seasons ?? [];
+  const going = seasons.findIndex((s) => s.status === 'in_progress');
+  const at = going >= 0 ? going : seasons.findIndex((s) => s.status !== 'completed');
+  return recalc({
+    ...item,
+    updatedAt: now,
+    seasons: seasons.map((s, i) => {
+      if (s.status === 'completed' || (status === 'completed' && s.release === 'announced')) return s;
+      if (status === 'in_progress' || status === 'on_hold') {
+        if (i === at) return putStatus(s, status);
+        // Вернулись к брошенному: до остальных сезонов очередь ещё дойдёт
+        return item.status === 'dropped' && s.status === 'dropped' && !s.progress.current ? putStatus(s, 'planned') : s;
+      }
+      return putStatus(s, status);
+    }),
+  });
+}
+
+/** Статусы, которые тайтл и правда может принять. С сезонами не всякий: «Запланировано» не выйдет, если один уже досмотрен. */
+export const possibleStatuses = (item: MediaItem): Status[] => (['planned', 'in_progress', 'completed', 'on_hold', 'dropped'] as Status[]).filter((s) => setItemStatus(item, s).status === s);
+
 export function percent(item: MediaItem): number | null {
   const { current, total } = item.progress;
   return total ? Math.min(100, Math.round((current / total) * 100)) : null;

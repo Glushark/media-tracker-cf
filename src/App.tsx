@@ -7,7 +7,7 @@ import { enrichTmdb, type TmdbPart } from '@/lib/tmdbEnrich';
 import { Shell, type Route } from '@/components/layout/Shell';
 import { EnrichBanner } from '@/components/layout/EnrichBanner';
 import { Dashboard } from '@/components/dashboard/Dashboard';
-import { Library } from '@/components/library/Library';
+import { Library, type Jump } from '@/components/library/Library';
 import { TitleModal } from '@/components/forms/TitleModal';
 import { Catalog } from '@/components/catalog/Catalog';
 import { Settings } from '@/components/settings/Settings';
@@ -23,7 +23,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [modal, setModal] = useState<ModalState>(null);
   const [theme, setTheme] = useState(loadTheme);
-  const [openUniverse, setOpenUniverse] = useState<{ name: string; at: number } | null>(null);
+  const [jump, setJump] = useState<Jump | null>(null);
   const [job, setJob] = useState<EnrichState | null>(null);
   const [jobSource, setJobSource] = useState<'Shikimori' | 'TMDB'>('Shikimori');
   const abortRef = useRef<AbortController | null>(null);
@@ -41,9 +41,11 @@ export default function App() {
   const navigate = (r: Route) => {
     window.location.hash = r === 'dashboard' ? '' : r;
     setRoute(r);
+    setJump(null);
     window.scrollTo({ top: 0 });
   };
   const closeModal = useCallback(() => setModal(null), []);
+  const goLibrary = (to: Omit<Jump, 'at'>) => { setModal(null); navigate('library'); setJump({ ...to, at: Date.now() }); };
   const openTitle = useCallback((item: MediaItem) => setModal({ item }), []);
   const addTitle = useCallback((title: string, category?: Category) => setModal({ draft: { title, category } }), []);
 
@@ -81,11 +83,11 @@ export default function App() {
       {route === 'dashboard' ? (
         <Dashboard items={items} news={news} onStep={step} onBegin={begin} onOpenLibrary={() => navigate('library')} onOpen={openTitle} />
       ) : route === 'catalog' ? (
-        <Catalog items={items} onSave={save} onRemove={remove} onOpen={openTitle} />
+        <Catalog items={items} onSave={save} onRemove={remove} onOpen={openTitle} onBegin={begin} onShow={(i) => goLibrary({ title: i.title })} api={news} />
       ) : route === 'settings' ? (
         <Settings items={items} theme={theme} busy={job?.state === 'running'} onTheme={setTheme} onApply={replaceAll} onEnrich={startEnrich} onTmdb={startTmdb} onAdd={(title) => addTitle(title, 'anime')} />
       ) : (
-        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} news={news} openUniverse={openUniverse} onOpen={openTitle} onAdd={addTitle} />
+        <Library items={items} onFavorite={favorite} onStep={step} onBegin={begin} onDeleteMany={removeMany} onUniverse={setUniverse} news={news} jump={jump} onOpen={openTitle} onAdd={addTitle} />
       )}
 
       {modal && (
@@ -97,7 +99,10 @@ export default function App() {
           knownUniverses={knownUniverses}
           items={items}
           onOpenItem={openTitle}
-          onOpenUniverse={(name) => { closeModal(); setOpenUniverse({ name, at: Date.now() }); navigate('library'); }}
+          onOpenUniverse={(universe) => goLibrary({ universe })}
+          onBegin={begin}
+          onChange={save}
+          api={news}
           onSave={(i) => { save(i); closeModal(); }}
           onDelete={(id) => { remove(id); closeModal(); }}
           onClose={closeModal}

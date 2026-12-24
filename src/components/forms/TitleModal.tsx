@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Minus, Plus, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExternalLink, ListOrdered, Minus, Plus, Search, Trash2 } from 'lucide-react';
 import type { Category, MediaItem, Release, Season, Status } from '@/types/media';
 import { CATEGORIES, CATEGORY_KEYS, RELEASES, RELEASE_KEYS, STATUSES, STATUS_KEYS } from '@/lib/constants';
-import { newId, today } from '@/lib/progress';
+import { beginItem, newId, today } from '@/lib/progress';
+import type { NewsApi } from '@/hooks/useNews';
+import { maybeLinked } from '@/lib/news';
+import { itemSource } from '@/lib/sourceLink';
 import { itemAbout } from '@/lib/about';
 import { aggregate, recalc } from '@/lib/seasons';
 import { mergeTags, normalizeTaxonomy } from '@/lib/taxonomy';
@@ -11,6 +14,8 @@ import { tmdbDetail } from '@/providers/tmdb';
 import { ProviderError, resolveResult, searchCatalog, type MetadataResult } from '@/providers';
 import { btnGhost, btnMain, Field, inputCls, Modal } from './Modal';
 import { byStory, splitUniverse, textsAfterScreen } from '@/lib/universe';
+import { Chronology } from '../dashboard/Chronology';
+import { headBtn, SourceButton, TitleHead, TitleState } from '../title/TitleHead';
 import { GenrePicker } from './GenrePicker';
 import { SeasonsEditor } from './SeasonsEditor';
 import { TagInput } from './TagInput';
@@ -102,6 +107,10 @@ interface Props {
   items: MediaItem[];
   onOpenItem: (item: MediaItem) => void;
   onOpenUniverse: (name: string) => void;
+  onBegin: (id: string) => void;
+  /** Сохранить карточку, не закрывая окно */
+  onChange: (next: MediaItem) => void;
+  api: NewsApi;
   onSave: (item: MediaItem) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
@@ -112,14 +121,14 @@ function Description({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const long = text.length > 220;
   return (
-    <div className="flex flex-col items-start gap-1.5 rounded-lg bg-surface2 p-3 text-[13px] leading-relaxed">
+    <div className="flex flex-col items-start gap-1.5 text-[14px] leading-relaxed">
       <p className={`whitespace-pre-line ${all || !long ? '' : 'line-clamp-3'}`}>{text}</p>
       {long && <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className="text-accent">{all ? 'Свернуть' : 'Читать полностью'}</button>}
     </div>
   );
 }
 
-export function TitleModal({ item, draft, knownTags, knownUniverses, items, onOpenItem, onOpenUniverse, onSave, onDelete, onClose }: Props) {
+export function TitleModal({ item, draft, knownTags, knownUniverses, items, onOpenItem, onOpenUniverse, onBegin, onChange, api, onSave, onDelete, onClose }: Props) {
   const editing = !!item;
   const [f, setF] = useState<Form>(() => (item ? fromItem(item) : { ...EMPTY, title: draft?.title ?? '', category: draft?.category ?? EMPTY.category }));
   const [err, setErr] = useState('');
@@ -283,23 +292,38 @@ export function TitleModal({ item, draft, knownTags, knownUniverses, items, onOp
       universeOrder: f.universe.trim() && f.universeOrder !== '' && Number.isFinite(Number(f.universeOrder)) ? Number(f.universeOrder) : undefined,
       // false хранится нарочно: иначе проверка снова сочтёт спецвыпуск побочным
       universeSide: f.universe.trim() ? f.universeSide || (item?.universeSide != null ? false : undefined) : undefined,
-      newsSkip: item?.newsSkip,
+      newsSkip: live?.newsSkip,
       url: url || undefined,
       buyUrl: buyUrl || undefined,
-      progress: { ...(item?.progress ?? {}), current, total },
+      progress: { ...(live?.progress ?? {}), current, total },
       score: f.score,
       notes: f.notes.trim(),
       startedAt,
       finishedAt,
-      log: item?.log,
-      mazkodiId: item?.mazkodiId,
-      watchedAfter: item && (f.seasons.length ? aggregate(f.seasons).progress.current : current) < item.progress.current ? now : item?.watchedAfter,
+      log: live?.log,
+      mazkodiId: live?.mazkodiId,
+      watchedAfter: live && (f.seasons.length ? aggregate(f.seasons).progress.current : current) < live.progress.current ? now : live?.watchedAfter,
       createdAt: item?.createdAt ?? now,
       updatedAt: now,
       external: f.external,
     };
     onSave(f.seasons.length ? { ...recalc(built), startedAt, finishedAt } : built);
   }
+
+  const [franchise, setFranchise] = useState(false);
+  const closeFranchise = useCallback(() => setFranchise(false), []);
+  // «Начать» меняет карточку сразу. Форма должна знать об этом, иначе «Сохранить» вернёт прежний статус
+  const live = items.find((i) => i.id === item?.id) ?? item;
+  const begin = (id: string) => {
+    if (live) { const next = beginItem(live); setF((p) => ({ ...p, status: next.status, startedAt: p.startedAt || (next.startedAt ?? ''), seasons: next.seasons ?? p.seasons })); }
+    onBegin(id);
+  };
+
+  /** Статус сменили пилюлей: карточка уже сохранена, а форма подхватывает только то, что от него зависит. */
+  const change = (next: MediaItem) => {
+    setF((p) => ({ ...p, status: next.status, current: String(next.progress.current), startedAt: next.startedAt ?? '', finishedAt: next.finishedAt ?? '', seasons: next.seasons ?? p.seasons }));
+    onChange(next);
+  };
 
   const openUrl = cleanUrl(f.url);
   const openBuy = cleanUrl(f.buyUrl);
@@ -332,7 +356,13 @@ export function TitleModal({ item, draft, knownTags, knownUniverses, items, onOp
         </>
       }
     >
-      {item?.universe && family.length > 0 && (
+      {(live || f.posterUrl) && (
+        <TitleHead poster={{ id: item?.id ?? 'new', title: f.title || '?', category: f.category, posterUrl: f.posterUrl }}>
+          <div>
+            <div className="text-[17px] font-semibold leading-snug">{f.title}</div>
+            {f.originalTitle && f.originalTitle !== f.title && <div className="mt-0.5 text-[13px] text-muted">{f.originalTitle}</div>}
+          </div>
+          {item?.universe && family.length > 0 && (
         <div className="flex flex-col items-start gap-1.5 text-[13px]">
           {!isSource && !sources.some((i) => i.id === item.id) && sourceLinks.map((s) => (
             <button key={s.id} type="button" onClick={() => onOpenItem(s)} className="max-w-full truncate text-left">
@@ -344,6 +374,16 @@ export function TitleModal({ item, draft, knownTags, knownUniverses, items, onOp
           </button>
         </div>
       )}
+          {live && <TitleState item={live} onBegin={begin} onChange={change} />}
+          {live && (
+            <div className="flex flex-wrap gap-2">
+              {maybeLinked(live) && <button type="button" onClick={() => setFranchise(true)} className={headBtn}><ListOrdered size={14} />Вся франшиза</button>}
+              <SourceButton link={itemSource(live)} />
+            </div>
+          )}
+        </TitleHead>
+      )}
+      {franchise && live && <Chronology seed={live} items={items} api={api} onOpen={(i) => { if (i.id === live.id) closeFranchise(); else onOpenItem(i); }} onClose={closeFranchise} />}
       {f.description && <Description text={f.description} />}
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2">

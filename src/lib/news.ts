@@ -6,6 +6,7 @@ import { stalePoster } from './poster';
 import { shikiIds } from './shikiIds';
 import { mergeTags, normalizeTaxonomy } from './taxonomy';
 import { itemFromResult } from './newItem';
+import { putStatus } from './progress';
 import { byStory, universeName } from './universe';
 import { hasSeasons, recalc } from './seasons';
 import { plannedSeasons, splitBySeasons, spreadProgress, tmdbId } from './tmdbEnrich';
@@ -188,13 +189,28 @@ const KIND: Record<string, string> = { tv: 'Сериал', movie: 'Фильм', 
 
 export const partKind = (p: Part) => KIND[p.node?.kind ?? ''] ?? KIND[p.type];
 
+/** Раздел части. У сезона он как у карточки сериала: это может быть и дорама. */
+export const partCategory = (p: Part, show?: MediaItem): Category => (p.type === 'season' ? show?.category ?? 'series' : p.type === 'ranobe' ? 'book' : p.type);
+
 /** Вся франшиза новинки с вашими статусами: сначала части по порядку выхода, потом остальное из той же вселенной. */
 export function familyRows(state: NewsState, items: MediaItem[], n: NewsItem): FamilyRow[] {
   const family = state.families.find((f) => f.parts.some((p) => p.key === n.key));
-  if (!family) return [];
+  return family ? partRows(family.parts, items, items.find((i) => i.id === n.sourceId)?.universe, n.itemId) : [];
+}
+
+/** Ключ части для карточки: по нему во франшизе видно, откуда пришли. */
+export function partKey(i: MediaItem): string | undefined {
+  const anime = shikiIds(i)[0];
+  if (anime) return `shikimori-anime-${anime}`;
+  if (textId(i)) return `shikimori-${i.category === 'book' ? 'ranobe' : 'manga'}-${textId(i)}`;
+  return i.category === 'movie' && tmdbId(i) ? `tmdb-movie-${tmdbId(i)}` : undefined;
+}
+
+/** Части каталога с вашими статусами и остальное из той же вселенной. except — карточку не повторять. */
+export function partRows(parts: Part[], items: MediaItem[], universe?: string, except?: string): FamilyRow[] {
   const { find, stateOf, isSkipped } = indexItems(items);
   const used = new Set<string>();
-  const rows = family.parts.map((p): FamilyRow => {
+  const rows = parts.map((p): FamilyRow => {
     const known = stateOf(p);
     const i = known === 'none' || known === 'skip' ? undefined : find(p);
     if (i) used.add(i.id);
@@ -206,8 +222,7 @@ export function familyRows(state: NewsState, items: MediaItem[], n: NewsItem): F
       score: own ?? i?.score ?? null, scoreKey: own != null ? p.key : i?.id ?? p.key, text: false,
     };
   });
-  const universe = items.find((i) => i.id === n.sourceId)?.universe;
-  const rest = universe ? items.filter((i) => i.universe === universe && !used.has(i.id) && i.id !== n.itemId) : [];
+  const rest = universe ? items.filter((i) => i.universe === universe && !used.has(i.id) && i.id !== except) : [];
   return [...rows, ...rest.sort(byStory).map((i): FamilyRow => ({ key: i.id, itemId: i.id, title: i.title, kind: KIND[i.category], year: i.year, status: i.status, skipped: false, score: i.score, scoreKey: i.id, text: isText(i) }))];
 }
 const isOut = (n: Part) => (n.release ? n.release !== 'announced' : !!n.date && n.date <= today());
@@ -482,6 +497,15 @@ export async function checkNews(o: Options, previous: Family[]): Promise<{ famil
 
 /* ---------- всё связанное с вселенной ---------- */
 
+/** Есть ли с чем связать. Пока франшизу не спрашивали, отвечаем «да»: узнаем при открытии. */
+export function maybeLinked(i: MediaItem): boolean {
+  if (i.universe) return true;
+  if (i.category === 'movie') return !!tmdbId(i);
+  const known = loadKnown();
+  const keys = [...shikiIds(i).map((n) => `a${n}`), ...(textId(i) ? [`m${textId(i)}`] : [])];
+  return keys.some((k) => !known[k] || !!known[k].f);
+}
+
 /** Части вселенной, которых нет в списке: по франшизам Shikimori и сериям TMDB её тайтлов. */
 export async function loadRelated(members: MediaItem[], signal?: AbortSignal): Promise<Part[]> {
   const out = new Map<string, Part>();
@@ -523,11 +547,14 @@ export function missingParts(parts: Part[], items: MediaItem[]): (Part & { skipp
 /* ---------- добавление ---------- */
 
 /** Дописать в карточку сезоны по выбранный включительно. Просмотренное остаётся просмотренным. */
-export function addSeasons(i: MediaItem, p: Part): MediaItem {
+export function addSeasons(i: MediaItem, p: Part, status: Status = 'planned'): MediaItem {
   const list = p.seasons ?? [];
   const known = knownSeasons(i, list);
   const old = hasSeasons(i) ? (i.seasons as Season[]) : spreadProgress(plannedSeasons(p.id, list.filter((s) => s.number <= known)), i.progress.current, i.status);
-  const next = recalc({ ...i, seasons: [...old, ...plannedSeasons(p.id, list.filter((s) => s.number > known && s.number <= (p.number as number)))] });
+  const added = plannedSeasons(p.id, list.filter((s) => s.number > known && s.number <= (p.number as number)));
+  // Досмотрен или брошен — значит, и пропущенные до него тоже, а «Смотрю» относится только к нему
+  const whole = status === 'completed' || status === 'dropped';
+  const next = recalc({ ...i, seasons: [...old, ...added.map((s, k) => (whole || k === added.length - 1 ? putStatus(s, status) : s))] });
   return { ...next, year: i.year, release: i.release, startedAt: i.startedAt, updatedAt: Date.now() };
 }
 

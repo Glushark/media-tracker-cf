@@ -22,7 +22,7 @@ export const CATALOG_SORTS: Record<CatalogSort, string> = { popular: 'Снача
 export interface CatalogQuery { type: CatalogType; genre: string; /** 'all', 'soon', 'с-по' или один год */ years: string; sort: CatalogSort }
 
 /** Тайтл каталога. rating — средняя оценка там, 0 — ещё не оценили. */
-export interface CatalogEntry extends MetadataResult { key: string; category: CatalogType; rating: number; kind?: string }
+export interface CatalogEntry extends MetadataResult { key: string; category: CatalogType; rating: number; kind?: string; /** Франшиза Shikimori: есть с чем связать */ franchise?: string }
 export interface CatalogPage { entries: CatalogEntry[]; more: boolean }
 
 /* ---------- фильтры ---------- */
@@ -87,7 +87,7 @@ async function shikiPage(q: CatalogQuery, page: number, adult: boolean, signal?:
   return {
     more: nodes.length === PAGE,
     entries: nodes.map((n) => ({
-      key: `${type}-${n.id}`, category: type, rating: n.rating ?? 0, kind: n.kind || undefined, source: 'shikimori', externalId: String(n.id), title: n.title, originalTitle: n.originalTitle,
+      key: `${type}-${n.id}`, category: type, rating: n.rating ?? 0, kind: n.kind || undefined, franchise: n.franchise, source: 'shikimori', externalId: String(n.id), title: n.title, originalTitle: n.originalTitle,
       year: n.year, total: n.total, release: n.release, posterUrl: n.posterUrl, url: n.url, genres: [],
     })),
   };
@@ -108,7 +108,7 @@ async function tmdbPage(q: CatalogQuery, page: number, adult: boolean, signal?: 
     ...(soon ? { [`${date}.gte`]: iso(1) } : { [`${date}.lte`]: last, ...(from ? { [`${date}.gte`]: `${from}-01-01` } : {}) }),
     ...(genre ? { with_genres: String(genre) } : {}),
     // Без порога голосов наверх лезут фильмы с одной десяткой, а в новом — то, чего никто не видел
-    ...(soon ? {} : { 'vote_count.gte': byRating ? (category === 'movie' ? '300' : category === 'series' ? '150' : '30') : q.sort === 'new' ? '5' : '0' }),
+    ...(soon ? {} : { 'vote_count.gte': byRating ? (category === 'movie' ? '300' : category === 'series' ? '150' : '100') : q.sort === 'new' ? '5' : '0' }),
     ...(random ? { 'vote_average.gte': '7' } : {}),
   }, signal);
   return { pages, more: page < pages, entries: items.map((r) => ({ ...r, key: `${category}-${r.externalId}`, category })) };
@@ -181,7 +181,7 @@ export async function catalogDetail(e: CatalogEntry, signal?: AbortSignal): Prom
 
 /** Новая карточка с выбранным статусом. Даты не ставим: когда смотрели на самом деле, знаете только вы. */
 export function itemFromCatalog(e: CatalogEntry, full: MetadataResult, status: Status): MediaItem {
-  const base = itemFromResult({ ...full, title: full.title || e.title, posterUrl: full.posterUrl ?? e.posterUrl }, e.category, full.universe ? { universe: full.universe } : {});
+  const base = itemFromResult({ ...full, title: e.title, posterUrl: full.posterUrl ?? e.posterUrl }, e.category, full.universe ? { universe: full.universe } : {});
   if (e.kind && base.external) base.external = { ...base.external, kind: e.kind };
   if (full.seasons && full.seasons.length > 1) {
     const next = recalc({ ...base, seasons: spreadProgress(plannedSeasons(full.externalId, full.seasons), 0, status) });
