@@ -32,6 +32,7 @@ interface Form {
   universeOrder: string;
   universeSide: boolean;
   url: string;
+  buyUrl: string;
   notes: string;
   description: string;
   posterUrl: string;
@@ -42,7 +43,7 @@ interface Form {
 
 const EMPTY: Form = {
   title: '', originalTitle: '', category: 'anime', status: 'planned', release: '', favorite: false, year: '', current: '0', total: '', score: null,
-  genres: [], tags: [], seasons: [], universe: '', universeOrder: '', universeSide: false, url: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
+  genres: [], tags: [], seasons: [], universe: '', universeOrder: '', universeSide: false, url: '', buyUrl: '', notes: '', description: '', posterUrl: '', startedAt: '', finishedAt: '', external: { source: 'manual' },
 };
 
 const fromItem = (i: MediaItem): Form => ({
@@ -63,6 +64,7 @@ const fromItem = (i: MediaItem): Form => ({
   universeOrder: i.universeOrder != null ? String(i.universeOrder) : '',
   universeSide: !!i.universeSide,
   url: i.url ?? '',
+  buyUrl: i.buyUrl ?? '',
   notes: i.notes,
   description: i.description ?? '',
   posterUrl: i.posterUrl ?? '',
@@ -216,6 +218,8 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
     if (total != null && current > total) return setErr(`Прогресс (${current}) больше общего количества (${total}).`);
     if (f.status === 'completed' && total != null) current = total;
     const url = cleanUrl(f.url);
+    const buyUrl = cleanUrl(f.buyUrl);
+    if (buyUrl === null) return setErr('Ссылка на покупку записана неправильно.');
     if (url === null) return setErr('Ссылка некорректна. Она должна начинаться с http:// или https://.');
 
     for (const [i, s] of f.seasons.entries()) {
@@ -250,6 +254,7 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
       universeSide: f.universe.trim() ? f.universeSide || (item?.universeSide != null ? false : undefined) : undefined,
       newsSkip: item?.newsSkip,
       url: url || undefined,
+      buyUrl: buyUrl || undefined,
       progress: { ...(item?.progress ?? {}), current, total },
       score: f.score,
       notes: f.notes.trim(),
@@ -263,6 +268,8 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
   }
 
   const openUrl = cleanUrl(f.url);
+  const openBuy = cleanUrl(f.buyUrl);
+  const reading = f.category === 'book' || f.category === 'manga';
   const family = item?.universe ? items.filter((i) => i.universe === item.universe && i.id !== item.id) : [];
   const { main: screen, sources } = splitUniverse(item?.universe ? [item, ...family].sort(byStory) : []);
   const sourceLinks = sources.filter((i) => i.id !== item?.id);
@@ -453,6 +460,18 @@ export function TitleModal({ item, knownTags, knownUniverses, items, onOpenItem,
           )}
         </div>
       </Field>
+      {reading && (
+        <Field label="Где купить" htmlFor="f-buy" hint="Страница в магазине. Пока книга в планах, на карточке будет кнопка «Купить».">
+          <div className="flex gap-2">
+            <input id="f-buy" type="url" inputMode="url" className={inputCls} value={f.buyUrl} onChange={(e) => set('buyUrl', e.target.value)} placeholder="https://" />
+            {openBuy && (
+              <a href={openBuy} target="_blank" rel="noopener noreferrer" aria-label="Открыть магазин" className="press grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface2">
+                <ExternalLink size={16} />
+              </a>
+            )}
+          </div>
+        </Field>
+      )}
 
       <Field label="Оценка (шаг 0.5)" htmlFor="f-score">
         <div className="flex items-center gap-3">

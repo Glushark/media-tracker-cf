@@ -1,5 +1,5 @@
 import { memo, type KeyboardEvent } from 'react';
-import { Check, Heart } from 'lucide-react';
+import { Check, Heart, ShoppingCart } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
 import { finishedLabel, percent, progressText } from '@/lib/progress';
 import { ReleaseTag } from './ReleaseTag';
@@ -97,6 +97,10 @@ function GridCardImpl({ item, onStep, onBegin, onFavorite, onOpen, selectable, s
             <div className="h-9">
               {finished ? (
                 <div className="grid h-full place-items-center text-[12px] text-muted">{finishedLabel(item)}</div>
+              ) : item.buyUrl && item.status === 'planned' ? (
+                <a href={item.buyUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`Купить: ${item.title}`} className="neon neon-sm btn-white press inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 text-[13px] font-semibold">
+                  <ShoppingCart size={15} />Купить
+                </a>
               ) : (
                 <StepButtons item={item} onStep={onStep} />
               )}

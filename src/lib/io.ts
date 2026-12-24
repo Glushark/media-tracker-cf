@@ -114,6 +114,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
     const score = numOrNull(r.score);
     const updatedAt = numOrNull(r.updatedAt) ?? Date.now();
     const url = str(r.url).trim();
+    const buyUrl = str(r.buyUrl).trim();
     const seasons = parseSeasons(r.seasons);
     const built = normalizeItem({
       id: str(r.id) || newId(),
@@ -129,6 +130,7 @@ export function parseImport(text: string): { items: MediaItem[]; skipped: number
       genres: Array.isArray(r.genres) ? r.genres.map(String) : [],
       tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
       url: /^https?:\/\//i.test(url) ? url : undefined,
+      buyUrl: /^https?:\/\//i.test(buyUrl) ? buyUrl : undefined,
       seasons,
       universe: str(r.universe).trim() || undefined,
       universeOrder: numOrNull(r.universeOrder) ?? undefined,

@@ -3,6 +3,8 @@
  * - отдаёт собранный сайт из ./dist;
  * - /shiki/* проксирует на shikimori.one (запрос идёт с сервера, поэтому нет проблем с CORS);
  *   POST разрешён только для /shiki/api/graphql: по нему «Новинки» узнают про франшизы;
+ * - /books/search?q=… и /books/volume/<id> ищут в Google Books с ключом GOOGLE_BOOKS_KEY из секретов: без ключа Google отказывает,
+ *   а так ключ не попадает в код сайта;
  * - /api/* — общее хранилище списка в базе D1: один список на телефоне, ПК и у Мии.
  *
  * Доступ к /api только с ключом: заголовок `Authorization: Bearer <ключ>`.
@@ -24,6 +26,7 @@ interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   DB?: D1Database;
   SYNC_KEY?: string;
+  GOOGLE_BOOKS_KEY?: string;
 }
 
 /** Каждая запись — один тайтл целиком (JSON). rev растёт при каждом изменении: по нему устройства забирают только новое. */
@@ -197,6 +200,24 @@ async function handleShiki(request: Request, url: URL): Promise<Response> {
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 
+/** Поиск книг. Наружу уходит только ответ Google: ключ остаётся здесь, в том числе при ошибках. */
+async function handleBooks(request: Request, env: Env, url: URL): Promise<Response> {
+  const id = /^\/books\/volume\/([\w-]{6,20})$/.exec(url.pathname)?.[1];
+  if (request.method !== 'GET' || (!id && url.pathname !== '/books/search')) return json({ error: 'Нет такого адреса' }, 404);
+  const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
+  if (!id && q.length < 2) return json({ error: 'Слишком короткий запрос' }, 400);
+  if (!env.GOOGLE_BOOKS_KEY) return json({ error: 'Не задан ключ GOOGLE_BOOKS_KEY' }, 503);
+  const target = new URL(`https://www.googleapis.com/books/v1/volumes${id ? `/${id}` : ''}`);
+  // country обязателен: Google не определяет страну сервера и без неё может отказать
+  for (const [k, v] of Object.entries({ ...(id ? {} : { q, maxResults: '20', printType: 'books' }), country: 'UA', key: env.GOOGLE_BOOKS_KEY })) target.searchParams.set(k, v);
+  const upstream = await fetch(target, { headers: { Accept: 'application/json' } });
+  if (!upstream.ok) {
+    const reason = ((await upstream.json().catch(() => null)) as { error?: { errors?: { reason?: string }[] } } | null)?.error?.errors?.[0]?.reason ?? '';
+    return json({ error: `Google Books ответил ошибкой ${upstream.status}${reason ? ` (${reason})` : ''}` }, upstream.status);
+  }
+  return new Response(upstream.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -207,6 +228,7 @@ export default {
         return json({ error: 'Ошибка хранилища', detail: String(error) }, 500);
       }
     }
+    if (url.pathname.startsWith('/books/')) return handleBooks(request, env, url);
     if (url.pathname.startsWith('/shiki/')) return handleShiki(request, url);
     return env.ASSETS.fetch(request);
   },

@@ -77,6 +77,8 @@ export interface MediaItem {
   newsSkip?: string[];
   /** Страница, где смотрят или читают: кнопка «Начать» и «Продолжить» ведёт сюда */
   url?: string;
+  /** Где купить (книги и манга): кнопка на карточке, пока тайтл в планах */
+  buyUrl?: string;
   progress: Progress;
   /** Сезоны по порядку. Если заданы, status, progress и даты тайтла вычисляются из них */
   seasons?: Season[];
