@@ -1,6 +1,7 @@
-import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
+import { BookOpen, Clapperboard, ExternalLink, Info, Play, Search } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
 import { useHbo } from '@/lib/hbo';
+import { useTrailer } from '@/lib/trailers';
 import { whereToWatch } from '@/lib/whereToWatch';
 
 interface Props {
@@ -19,7 +20,7 @@ interface Props {
  * начато: «Продолжить просмотр» или «Продолжить чтение»;
  * завершено или брошено: «Пересмотреть» или «Перечитать».
  * Если у тайтла есть ссылка, кнопка открывает её в новой вкладке. Без ссылки на ней лупа, и она ищет в Google, где посмотреть:
- * статус при этом не меняется, ведь ещё неизвестно, нашлось ли. У анонсов без ссылки остаётся только «Начать».
+ * статус при этом не меняется, ведь ещё неизвестно, нашлось ли. У анонсов — «Трейлер», а если его ещё нет, «Подробнее»: страница тайтла в каталоге.
  */
 export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const reading = item.category === 'manga' || item.category === 'book';
@@ -28,13 +29,15 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const begin = !finished && !started;
   useHbo(); // каталог загружается позже карточек
   const place = whereToWatch(item);
-  const search = place?.search ?? false;
+  const { search } = place;
+  const soon = !!place.soon && !finished;
+  const trailer = useTrailer(item, soon);
 
-  const label = search && begin ? (reading ? 'Где почитать' : 'Где посмотреть') : finished ? (reading ? 'Перечитать' : 'Пересмотреть') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
+  const label = soon ? (trailer ? 'Трейлер' : 'Подробнее') : search && begin ? (reading ? 'Где почитать' : 'Где посмотреть') : finished ? (reading ? 'Перечитать' : 'Пересмотреть') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
   // В узкой карточке остаётся одно «Продолжить», целиком надпись туда не влезает
-  const [head, tail] = !finished && started ? [label.slice(0, 10), label.slice(10)] : [label, ''];
-  const hint = search ? `${label}: поиск в Google` : place?.on ? `${label} на ${place.on}` : label;
-  const Icon = search ? Search : finished ? ExternalLink : reading ? BookOpen : Play;
+  const [head, tail] = !finished && started && !soon ? [label.slice(0, 10), label.slice(10)] : [label, ''];
+  const hint = search ? `${label}: поиск в Google` : place.on ? `${label} на ${place.on}` : label;
+  const Icon = soon ? (trailer ? Clapperboard : Info) : search ? Search : finished ? ExternalLink : reading ? BookOpen : Play;
 
   const cls = compact
     ? 'neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
@@ -46,27 +49,17 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
     </>
   );
 
-  if (place) {
-    return (
-      <a
-        href={place.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={hint}
-        aria-label={hint}
-        className={cls}
-        onClick={(e) => { e.stopPropagation(); if (begin && !search) onBegin(item.id); }}
-      >
-        {content}
-      </a>
-    );
-  }
-  if (begin) {
-    return (
-      <button type="button" title={label} aria-label={label} className={cls} onClick={(e) => { e.stopPropagation(); onBegin(item.id); }}>
-        {content}
-      </button>
-    );
-  }
-  return null;
+  return (
+    <a
+      href={(soon && trailer) || place.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={hint}
+      aria-label={hint}
+      className={cls}
+      onClick={(e) => { e.stopPropagation(); if (begin && !search && !soon) onBegin(item.id); }}
+    >
+      {content}
+    </a>
+  );
 }

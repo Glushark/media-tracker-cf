@@ -158,6 +158,12 @@ export async function tmdbShow(id: string, category: Category, signal?: AbortSig
   };
 }
 
+export interface Video { key: string; site: string; type: string; iso_639_1: string; official?: boolean }
+/** Ролики фильма, сериала или сезона: path вида /movie/603 или /tv/1399/season/2. */
+export async function tmdbVideos(path: string): Promise<Video[]> {
+  return (await get<{ results?: Video[] }>(`${path}/videos`, { include_video_language: 'ru,uk,en,null' })).results ?? [];
+}
+
 /** Полная карточка фильма по номеру, без поиска. */
 export async function tmdbMovie(id: string, signal?: AbortSignal): Promise<MetadataResult> {
   const d = await get<RawDetail & SearchHit & { genres?: { name: string }[] }>(`/movie/${id}`, {}, signal);
