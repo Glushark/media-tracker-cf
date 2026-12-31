@@ -1,6 +1,6 @@
-import { BookOpen, ExternalLink, Play } from 'lucide-react';
+import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
-import { activeUrl } from '@/lib/seasons';
+import { whereToWatch } from '@/lib/whereToWatch';
 
 interface Props {
   item: MediaItem;
@@ -17,19 +17,22 @@ interface Props {
  * не начато: «Начать смотреть» (фильмы, сериалы, аниме, дорамы) или «Начать читать» (книги, манга);
  * начато: «Продолжить просмотр» или «Продолжить чтение»;
  * завершено или брошено: «Пересмотреть» или «Перечитать».
- * Если у тайтла есть ссылка, кнопка открывает её в новой вкладке. Без ссылки показывается только «Начать».
+ * Если у тайтла есть ссылка, кнопка открывает её в новой вкладке. Без ссылки на ней лупа, и она ищет в Google, где посмотреть:
+ * статус при этом не меняется, ведь ещё неизвестно, нашлось ли. У анонсов без ссылки остаётся только «Начать».
  */
 export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const reading = item.category === 'manga' || item.category === 'book';
   const finished = item.status === 'completed' || item.status === 'dropped';
   const started = item.progress.current > 0 || item.status === 'in_progress';
   const begin = !finished && !started;
-  const href = activeUrl(item);
+  const place = whereToWatch(item);
+  const search = place?.search ?? false;
 
-  const label = finished ? (reading ? 'Перечитать' : 'Пересмотреть') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
+  const label = search && begin ? (reading ? 'Где почитать' : 'Где посмотреть') : finished ? (reading ? 'Перечитать' : 'Пересмотреть') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
   // В узкой карточке остаётся одно «Продолжить», целиком надпись туда не влезает
   const [head, tail] = !finished && started ? [label.slice(0, 10), label.slice(10)] : [label, ''];
-  const Icon = finished ? ExternalLink : reading ? BookOpen : Play;
+  const hint = search ? `${label}: поиск в Google` : label;
+  const Icon = search ? Search : finished ? ExternalLink : reading ? BookOpen : Play;
 
   const cls = compact
     ? 'neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border'
@@ -41,16 +44,16 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
     </>
   );
 
-  if (href) {
+  if (place) {
     return (
       <a
-        href={href}
+        href={place.url}
         target="_blank"
         rel="noopener noreferrer"
-        title={label}
-        aria-label={label}
+        title={hint}
+        aria-label={hint}
         className={cls}
-        onClick={(e) => { e.stopPropagation(); if (begin) onBegin(item.id); }}
+        onClick={(e) => { e.stopPropagation(); if (begin && !search) onBegin(item.id); }}
       >
         {content}
       </a>
