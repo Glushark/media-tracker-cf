@@ -5,12 +5,14 @@
  *   POST разрешён только для /shiki/api/graphql: по нему «Новинки» узнают про франшизы;
  * - /books/search?q=… и /books/volume/<id> ищут в Google Books с ключом GOOGLE_BOOKS_KEY из секретов: без ключа Google отказывает,
  *   а так ключ не попадает в код сайта;
+ * - /hbo/* — открытый каталог HBO Max для Украины (worker/hbo.ts);
  * - раз в пять минут отмечает серии, досмотренные на MAZKODI (worker/mazkodi.ts, секрет MAZKODI_KEY);
  * - /api/* — общее хранилище списка в базе D1: один список на телефоне, ПК и у Мии.
  *
  * Доступ к /api только с ключом: заголовок `Authorization: Bearer <ключ>`.
  * Ключ лежит в секретах Worker (Settings → Variables and Secrets → SYNC_KEY), в коде его нет.
  */
+import { handleHbo } from './hbo';
 import { readState, syncMazkodi } from './mazkodi';
 
 interface D1Result<T> { results: T[] }
@@ -239,6 +241,7 @@ export default {
         return json({ error: 'Ошибка хранилища', detail: String(error) }, 500);
       }
     }
+    if (url.pathname.startsWith('/hbo/')) return handleHbo(request, url);
     if (url.pathname.startsWith('/books/')) return handleBooks(request, env, url);
     if (url.pathname.startsWith('/shiki/')) return handleShiki(request, url);
     return env.ASSETS.fetch(request);

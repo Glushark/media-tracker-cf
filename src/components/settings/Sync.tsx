@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { connect, disconnect, mazkodi, onStatus, status, syncNow, type MazkodiStatus, type SyncStatus } from '@/data/sync';
 import { btnGhost, btnMain, inputCls } from '@/components/forms/Modal';
+import type { MediaItem } from '@/types/media';
+import { checkHbo, hboUrl, turnHbo, useHbo } from '@/lib/hbo';
 import { readWatchPlace, saveWatchPlace, type WatchPlace } from '@/lib/watchPlace';
 
 const card = 'glass-sm flex min-w-0 flex-col gap-2 rounded-lg border p-3';
@@ -146,7 +148,10 @@ function Mazkodi({ onAdd }: { onAdd: (title: string) => void }) {
 const PLACES: [WatchPlace, string][] = [['mazkodi', 'MAZKODI'], ['catalog', 'Shikimori']];
 
 /** Блок «Синхронизации»: облако, подключённые сайты и где открывать аниме. */
-export function SyncBlock({ localCount, onAdd }: { localCount: number; onAdd: (title: string) => void }) {
+export function SyncBlock({ items, onAdd }: { items: MediaItem[]; onAdd: (title: string) => void }) {
+  const localCount = items.length;
+  const hbo = useHbo();
+  const found = hbo.on ? items.filter((i) => hboUrl(i)).length : 0;
   const [s, setS] = useState<SyncStatus>(status);
   const [place, setPlace] = useState(readWatchPlace);
   const [, tick] = useState(0);
@@ -164,6 +169,11 @@ export function SyncBlock({ localCount, onAdd }: { localCount: number; onAdd: (t
         {PLACES.map(([k, label]) => (
           <button key={k} aria-pressed={place === k} onClick={() => { saveWatchPlace(k); setPlace(k); }} className={`neon neon-sm press h-9 rounded-lg border px-3 font-semibold ${place === k ? 'neon-on' : 'text-muted'}`}>{label}</button>
         ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]" role="group" aria-label="Мои подписки">
+        <span className="mr-1 text-muted">Мои подписки</span>
+        <button aria-pressed={hbo.on} onClick={() => { turnHbo(!hbo.on); if (!hbo.on) void checkHbo(items); }} className={`neon neon-sm press h-9 rounded-lg border px-3 font-semibold ${hbo.on ? 'neon-on' : 'text-muted'}`}>HBO Max</button>
+        {hbo.on && <span className="text-muted">нашлось в списке: {found}{hbo.failed ? '. Каталог сейчас не отвечает, показываю прежнее' : ''}</span>}
       </div>
     </>
   );

@@ -70,7 +70,7 @@ export function Settings({ items, theme, busy, onTheme, onApply, onEnrich, onTmd
   return (
     <div className="fade-in grid gap-3 lg:grid-cols-2 lg:gap-4">
       <Block title="Синхронизации" hint="Облако и сайты" start className="lg:col-span-2">
-        <SyncBlock localCount={items.length} onAdd={onAdd} />
+        <SyncBlock items={items} onAdd={onAdd} />
       </Block>
 
       <Block title="Порядок в библиотеке" hint="Сезоны, вселенные, жанры" className="lg:col-span-2">

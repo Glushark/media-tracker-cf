@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { checkHbo } from '@/lib/hbo';
 import type { Category, MediaItem } from '@/types/media';
 import { useTitles } from '@/hooks/useTitles';
 import { enrichShikimori, type EnrichState } from '@/lib/enrich';
@@ -33,6 +34,8 @@ export default function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  useEffect(() => { if (ready) void checkHbo(items); }, [ready, items]);
 
   const knownTags = useMemo(() => [...new Set(items.flatMap((i) => i.tags))], [items]);
 

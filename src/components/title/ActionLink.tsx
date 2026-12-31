@@ -1,5 +1,6 @@
 import { BookOpen, ExternalLink, Play, Search } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
+import { useHbo } from '@/lib/hbo';
 import { whereToWatch } from '@/lib/whereToWatch';
 
 interface Props {
@@ -25,13 +26,14 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
   const finished = item.status === 'completed' || item.status === 'dropped';
   const started = item.progress.current > 0 || item.status === 'in_progress';
   const begin = !finished && !started;
+  useHbo(); // каталог загружается позже карточек
   const place = whereToWatch(item);
   const search = place?.search ?? false;
 
   const label = search && begin ? (reading ? 'Где почитать' : 'Где посмотреть') : finished ? (reading ? 'Перечитать' : 'Пересмотреть') : started ? (reading ? 'Продолжить чтение' : 'Продолжить просмотр') : reading ? 'Начать читать' : 'Начать смотреть';
   // В узкой карточке остаётся одно «Продолжить», целиком надпись туда не влезает
   const [head, tail] = !finished && started ? [label.slice(0, 10), label.slice(10)] : [label, ''];
-  const hint = search ? `${label}: поиск в Google` : label;
+  const hint = search ? `${label}: поиск в Google` : place?.on ? `${label} на ${place.on}` : label;
   const Icon = search ? Search : finished ? ExternalLink : reading ? BookOpen : Play;
 
   const cls = compact
