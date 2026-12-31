@@ -6,7 +6,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/shiki/*", "/books/*", "/api/*"]
+    "run_worker_first": ["/shiki/*", "/books/*", "/hbo/*", "/api/*"]
   },
   // Автоотметка серий с MAZKODI: каждые пять минут (worker/mazkodi.ts)
   "triggers": { "crons": ["*/5 * * * *"] },
