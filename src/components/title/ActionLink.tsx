@@ -1,4 +1,4 @@
-import { BookOpen, Clapperboard, ExternalLink, Info, Play, Search } from 'lucide-react';
+import { BookOpen, Clapperboard, Info, Play, RotateCw, Search } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
 import { useHbo } from '@/lib/hbo';
 import { useTrailer } from '@/lib/trailers';
@@ -37,7 +37,7 @@ export function ActionLink({ item, onBegin, compact, wide }: Props) {
   // В узкой карточке остаётся одно «Продолжить», целиком надпись туда не влезает
   const [head, tail] = !finished && started && !soon ? [label.slice(0, 10), label.slice(10)] : [label, ''];
   const hint = search ? `${label}: поиск в Google` : place.on ? `${label} на ${place.on}` : label;
-  const Icon = soon ? (trailer ? Clapperboard : Info) : search ? Search : finished ? ExternalLink : reading ? BookOpen : Play;
+  const Icon = soon ? (trailer ? Clapperboard : Info) : finished ? RotateCw : search ? Search : reading ? BookOpen : Play;
 
   const cls = compact
     ? 'neon neon-sm btn-white press grid h-9 w-9 shrink-0 place-items-center rounded-md border'

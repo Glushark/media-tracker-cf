@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react';
 import type { MediaItem } from '@/types/media';
 import { CATEGORIES } from '@/lib/constants';
+import { soonLabel } from '@/lib/whereToWatch';
 
 interface Props {
   item: MediaItem;
@@ -10,9 +11,12 @@ interface Props {
   labeled?: boolean;
 }
 
-/** «+1 серия» и «−» прямо на карточке. Для завершённых и брошенных тайтлов не показываются. */
+/** «+1 серия» и «−» прямо на карточке. Для завершённых и брошенных тайтлов не показываются, у анонсов вместо них — когда выйдет. */
 export function StepButtons({ item, onStep, labeled }: Props) {
   if (item.status === 'completed' || item.status === 'dropped') return null;
+  // Отмечать у анонса пока нечего
+  const soon = soonLabel(item);
+  if (soon) return <div className="grid h-9 place-items-center text-[12px] text-muted">{soon}</div>;
   const cat = CATEGORIES[item.category];
   const { current, total } = item.progress;
   const atEnd = total != null && current >= total;

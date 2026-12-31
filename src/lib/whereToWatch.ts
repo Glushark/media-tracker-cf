@@ -10,6 +10,13 @@ export function isAnnounced(item: MediaItem): boolean {
   return (season?.release ?? item.release) === 'announced';
 }
 
+/** «Выйдет в 2027» для анонса, в котором ещё ничего не отмечено. */
+export function soonLabel(item: MediaItem): string | null {
+  const now = hasSeasons(item) ? item.seasons?.[currentSeasonIndex(item)] : item;
+  if (!now || !isAnnounced(item) || now.progress.current > 0) return null;
+  return now.year && now.year >= new Date().getFullYear() ? `Выйдет в ${now.year}` : 'Ещё не вышло';
+}
+
 export interface Place { url: string; /** Название сервиса, если ссылку нашли сами */ on?: string; /** Своей ссылки нет: кнопка ведёт в поиск Google */ search: boolean; /** Ещё не вышло: показываем страницу тайтла, а не место для просмотра */ soon?: boolean }
 
 /**
